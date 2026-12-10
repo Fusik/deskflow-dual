@@ -9,4 +9,4 @@
 .github* export-ignore
 
 # Windows batch files need CRLF for cmd.exe
-*.bat text eol=crlf
+*.bat -text
