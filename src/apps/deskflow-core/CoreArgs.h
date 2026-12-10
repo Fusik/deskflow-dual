@@ -20,5 +20,8 @@ struct CoreArgs
   inline static const auto configOption =
       QCommandLineOption({"s", "settings"}, "override configuration file to use", "configFile");
 
-  inline static const auto options = {helpOption, versionOption, multiInstanceOption, configOption};
+  inline static const auto ipcNameOption =
+      QCommandLineOption("ipc-name", "name of the local ipc server used to talk to the gui", "name");
+
+  inline static const auto options = {helpOption, versionOption, multiInstanceOption, configOption, ipcNameOption};
 };

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "IpcServer.h"
+#include "common/Constants.h"
 
 #include <QObject>
 #include <QSet>
@@ -20,7 +21,7 @@ class CoreIpcServer : public IpcServer
   Q_OBJECT
 
 public:
-  explicit CoreIpcServer(QObject *parent);
+  explicit CoreIpcServer(QObject *parent, const QString &name = kCoreIpcName);
 
   static CoreIpcServer &instance();
 

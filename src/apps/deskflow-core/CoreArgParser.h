@@ -34,6 +34,7 @@ public:
   bool serverMode() const;
   bool clientMode() const;
   bool singleInstanceOnly() const;
+  QString ipcName() const;
 
 private:
   [[noreturn]] void showHelpText() const;
