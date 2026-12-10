@@ -14,3 +14,10 @@ create_test(
   SOURCE DualClientSettingsTests.cpp
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/gui"
 )
+
+create_test(
+  NAME NetworkScannerTests
+  DEPENDS gui
+  SOURCE NetworkScannerTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/gui"
+)

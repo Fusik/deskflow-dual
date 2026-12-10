@@ -46,6 +46,8 @@ add_library(${target} STATIC
   core/DualClientSettings.h
   core/NetworkMonitor.cpp
   core/NetworkMonitor.h
+  core/NetworkScanner.cpp
+  core/NetworkScanner.h
   dialogs/AboutDialog.cpp
   dialogs/AboutDialog.h
   dialogs/AboutDialog.ui
