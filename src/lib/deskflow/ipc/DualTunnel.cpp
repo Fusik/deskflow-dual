@@ -21,6 +21,9 @@ constexpr char kGo = 'G';
 // waiting agent connections kept by the relay; the agent keeps one, extra ones are stale
 constexpr int kMaxIdleAgents = 4;
 constexpr int kHelloTimeoutMs = 5000;
+// a waiting connection is replaced after this long: a dead one (VPN reconnect, sleep) is not noticed
+// by TCP for hours
+constexpr int kIdleRefreshMs = 60000;
 
 void keepAlive(QTcpSocket *socket)
 {
@@ -214,6 +217,16 @@ void DualTunnelAgent::connectToRelay()
     keepAlive(socket);
     socket->write(kAgentHello);
     LOG_DEBUG("two-way tunnel: waiting at %s", qPrintable(socket->peerName()));
+    QTimer::singleShot(kIdleRefreshMs, socket, [this, socket] {
+      if (m_idle != socket)
+        return;
+      // still unused: open a fresh one
+      m_idle = nullptr;
+      socket->disconnect(this);
+      socket->abort();
+      socket->deleteLater();
+      connectToRelay();
+    });
     Q_EMIT waiting();
   });
   connect(socket, &QTcpSocket::readyRead, this, &DualTunnelAgent::onRelayData);

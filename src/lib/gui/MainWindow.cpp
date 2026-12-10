@@ -304,6 +304,18 @@ void MainWindow::connectSlots()
   connect(&m_dualClientProcess, &CoreProcess::peerFingerprint, this, [this](const QString &fingerprint) {
     handlePeerFingerprint(fingerprint, m_dualClientProcess);
   });
+  // watchdog: the two-way client can exit on its own (connection refused, name already connected);
+  // start it again while the server runs
+  auto *dualWatchdog = new QTimer(this);
+  connect(dualWatchdog, &QTimer::timeout, this, [this] {
+    if (m_coreProcess.isStarted() && isDualEnabled() && !m_dualRestartPending &&
+        m_dualClientProcess.processState() == ProcessState::Stopped) {
+      qInfo("two-way mode: client is not running, starting it again");
+      startDualClient();
+    }
+  });
+  dualWatchdog->start(5000);
+
   connect(&m_dualClientProcess, &CoreProcess::processStateChanged, this, [this](ProcessState state) {
     if (state == ProcessState::Stopped && m_dualRestartPending) {
       m_dualRestartPending = false;
