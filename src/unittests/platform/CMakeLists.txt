@@ -16,6 +16,13 @@ if (WIN32)
     SOURCE MSWindowsInjectMarkerTests.cpp
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/platform"
   )
+  create_test(
+    NAME MSWindowsClipboardFilesConverterTests
+    DEPENDS platform
+    LIBS base arch
+    SOURCE MSWindowsClipboardFilesConverterTests.cpp
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/platform"
+  )
 elseif(APPLE)
   create_test(
     NAME OSXClipboardTests

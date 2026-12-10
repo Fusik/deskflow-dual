@@ -40,6 +40,8 @@ if(WIN32)
     MSWindowsClipboardAnyTextConverter.h
     MSWindowsClipboardBitmapConverter.cpp
     MSWindowsClipboardBitmapConverter.h
+    MSWindowsClipboardFilesConverter.cpp
+    MSWindowsClipboardFilesConverter.h
     MSWindowsClipboardFacade.cpp
     MSWindowsClipboardFacade.h
     MSWindowsClipboardHTMLConverter.cpp
