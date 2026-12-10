@@ -39,6 +39,11 @@ bool writeDualClientSettings(const QString &source, const QString &target, const
   return settings.status() == QSettings::NoError;
 }
 
+QString dualClientHosts(const QString &remoteHost, int serverPort)
+{
+  return QStringLiteral("%1,127.0.0.1:%2").arg(remoteHost.trimmed()).arg(serverPort + 2);
+}
+
 std::optional<QString> dualHostFromClients(
     bool enabled, const QString &currentHost, const QStringList &clients, const QHash<QString, QString> &addresses
 )
@@ -48,12 +53,13 @@ std::optional<QString> dualHostFromClients(
 
   const auto &name = clients.last();
   const auto address = addresses.value(name);
-  if (address.isEmpty())
+  const QHostAddress host(address);
+  // a client that came through the reverse tunnel shows up as 127.0.0.1
+  if (address.isEmpty() || host.isLoopback())
     return name;
 
   // a dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d
   bool isIpv4 = false;
-  const QHostAddress host(address);
   const auto ipv4 = host.toIPv4Address(&isIpv4);
   return isIpv4 ? QHostAddress(ipv4).toString() : address;
 }

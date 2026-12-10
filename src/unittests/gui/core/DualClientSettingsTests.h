@@ -18,4 +18,6 @@ private Q_SLOTS:
   void autoHostOnlyInTwoWayMode();
   void autoHostKeepsUserHost();
   void autoHostPrefersAddress();
+  void autoHostIgnoresTunnelAddress();
+  void clientHostsAddTunnel();
 };

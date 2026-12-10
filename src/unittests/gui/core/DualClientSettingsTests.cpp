@@ -38,6 +38,7 @@ void DualClientSettingsTests::failsOnMissingSource()
   QVERIFY(!deskflow::gui::writeDualClientSettings(dir.filePath("nope.conf"), dir.filePath("dual.conf"), "pc-b"));
 }
 
+using deskflow::gui::dualClientHosts;
 using deskflow::gui::dualHostFromClients;
 
 void DualClientSettingsTests::autoHostNoClients()
@@ -70,6 +71,18 @@ void DualClientSettingsTests::autoHostPrefersAddress()
       dualHostFromClients(true, QString(), {"PC-B"}, {{"PC-B", "::ffff:192.168.1.50"}}).value(),
       QStringLiteral("192.168.1.50")
   );
+}
+
+void DualClientSettingsTests::autoHostIgnoresTunnelAddress()
+{
+  QCOMPARE(
+      dualHostFromClients(true, QString(), {"PC-B"}, {{"PC-B", "::ffff:127.0.0.1"}}).value(), QStringLiteral("PC-B")
+  );
+}
+
+void DualClientSettingsTests::clientHostsAddTunnel()
+{
+  QCOMPARE(dualClientHosts(" 192.168.1.82 ", 24800), QStringLiteral("192.168.1.82,127.0.0.1:24802"));
 }
 
 QTEST_MAIN(DualClientSettingsTests)

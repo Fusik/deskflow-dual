@@ -1507,7 +1507,8 @@ void MainWindow::startDualClient()
 
   const auto target = deskflow::gui::dualClientSettingsFile();
   const auto remoteHost = Settings::value(Settings::Dual::RemoteHost).toString();
-  if (!deskflow::gui::writeDualClientSettings(Settings::settingsFile(), target, remoteHost)) {
+  const auto hosts = deskflow::gui::dualClientHosts(remoteHost, Settings::value(Settings::Core::Port).toInt());
+  if (!deskflow::gui::writeDualClientSettings(Settings::settingsFile(), target, hosts)) {
     qCritical("two-way mode: unable to prepare client settings");
     return;
   }

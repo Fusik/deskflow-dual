@@ -13,10 +13,12 @@
 #include "base/Log.h"
 #include "common/Constants.h"
 #include "common/ExitCodes.h"
+#include "common/Settings.h"
 #include "deskflow/ClientApp.h"
 #include "deskflow/ServerApp.h"
 #include "deskflow/ipc/CoreIpcServer.h"
 #include "deskflow/ipc/DualRoleLink.h"
+#include "deskflow/ipc/DualTunnel.h"
 
 #if defined(Q_OS_WIN)
 #include "arch/win32/ArchMiscWindows.h"
@@ -24,6 +26,7 @@
 
 #include <QApplication>
 #include <QFileInfo>
+#include <QSettings>
 #include <QSharedMemory>
 #include <QTextStream>
 #include <QThread>
@@ -139,6 +142,23 @@ int main(int argc, char **argv)
         serverApp->requestReturnToPrimary();
       });
       link->listen();
+
+      // reverse tunnel: the other computer may not accept connections (no admin rights, VPN),
+      // so its server is also offered through a connection this side accepts, and ours the same way
+      const auto serverPort = static_cast<quint16>(Settings::value(Settings::Core::Port).toInt());
+      auto *relay = new DualTunnelRelay(&app); // NOSONAR - Qt managed
+      relay->listen(dualTunnelAgentPort(serverPort), dualTunnelLocalPort(serverPort));
+      auto *agent = new DualTunnelAgent( // NOSONAR - Qt managed
+          [] {
+            // read fresh: the GUI changes the other computer without restarting the server
+            return QSettings(Settings::settingsFile(), QSettings::IniFormat)
+                .value(Settings::Dual::RemoteHost)
+                .toString()
+                .trimmed();
+          },
+          dualTunnelAgentPort(serverPort), serverPort, &app
+      );
+      agent->start();
     } else if (parser.clientMode()) {
       auto *link = new DualRoleLinkClient(dualRoleLinkName(), &app); // NOSONAR - Qt managed
       static_cast<ClientApp *>(coreApp)->setEnterCallback([link] {
