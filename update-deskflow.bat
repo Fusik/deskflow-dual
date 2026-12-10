@@ -1,96 +1,135 @@
+<# : update-deskflow.bat - batch part (PowerShell sees this block as a comment)
 @echo off
-setlocal EnableExtensions
+setlocal
 rem ---------------------------------------------------------------
 rem Pobiera najnowsza paczke deskflow-dual z prywatnego repo
 rem Fusik/deskflow-dual (GitHub Releases) i instaluje ja do folderu.
 rem Folder "settings" (konfiguracja, TLS) nie jest nadpisywany.
 rem
-rem Wymaga: GitHub CLI (gh) zalogowanego na konto z dostepem do repo:
-rem   winget install GitHub.cli
-rem   gh auth login
+rem Logowanie do GitHuba jak w BimViewer: przez Git (Git Credential
+rem Manager). Przy pierwszym uruchomieniu Git otworzy logowanie
+rem w przegladarce. Brak Git - skrypt zainstaluje go przez winget.
 rem
 rem Uzycie: update-deskflow.bat [folder_instalacji]
 rem   domyslnie: folder "Deskflow" obok tego pliku
 rem Log: update-deskflow.log obok tego pliku
 rem ---------------------------------------------------------------
-
-set "REPO=Fusik/deskflow-dual"
-set "ASSET=deskflow-dual.zip"
-set "TARGET=%~1"
-if "%TARGET%"=="" set "TARGET=%~dp0Deskflow"
-set "WORK=%TEMP%\deskflow-dual-update"
-set "LOG=%~dp0update-deskflow.log"
-
-echo [%date% %time%] start > "%LOG%"
-call :say Folder instalacji: %TARGET%
-
-where gh >> "%LOG%" 2>&1
-if errorlevel 1 goto no_gh
-gh auth status >> "%LOG%" 2>&1
-if errorlevel 1 goto no_auth
-
-set "TAG="
-for /f "usebackq delims=" %%t in (`gh api repos/%REPO%/releases --jq ".[0].tag_name" 2^>^> "%LOG%"`) do set "TAG=%%t"
-if "%TAG%"=="" goto no_release
-call :say Wersja: %TAG%
-
-if exist "%WORK%" rmdir /s /q "%WORK%"
-mkdir "%WORK%"
-call :say Pobieram %ASSET%...
-gh release download "%TAG%" -R %REPO% -p "%ASSET%" -D "%WORK%" >> "%LOG%" 2>&1
-if errorlevel 1 goto download_failed
-if not exist "%WORK%\%ASSET%" goto download_failed
-
-call :say Zamykam Deskflow uruchomiony z folderu instalacji...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.Path]::GetFullPath('%TARGET%'); Get-Process deskflow* -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($t, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; Start-Sleep -Seconds 1" >> "%LOG%" 2>&1
-
-call :say Rozpakowuje...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath '%WORK%\%ASSET%' -DestinationPath '%WORK%\unpacked' -Force" >> "%LOG%" 2>&1
-if errorlevel 1 goto unpack_failed
-
-rem kopiuj wszystko poza folderem settings; robocopy zwraca kod >= 8 przy bledzie
-robocopy "%WORK%\unpacked" "%TARGET%" /E /XD settings /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
-if errorlevel 8 goto copy_failed
-
-rem pierwsza instalacja: tryb portable (ustawienia obok exe, bez uslugi Windows)
-if not exist "%TARGET%\settings" mkdir "%TARGET%\settings"
-if not exist "%TARGET%\settings\Deskflow.conf" type nul > "%TARGET%\settings\Deskflow.conf"
-
-rmdir /s /q "%WORK%"
-call :say Zainstalowano %TAG% w %TARGET%
-start "" "%TARGET%\deskflow.exe"
-goto done
-
-:no_gh
-call :say [BLAD] Brak GitHub CLI. Zainstaluj: winget install GitHub.cli, potem: gh auth login
-goto fail
-:no_auth
-call :say [BLAD] gh nie jest zalogowany. Uruchom: gh auth login
-goto fail
-:no_release
-call :say [BLAD] Nie udalo sie odczytac wersji z %REPO%. Sprawdz dostep: gh repo view %REPO%
-goto fail
-:download_failed
-call :say [BLAD] Pobieranie nie powiodlo sie. Szczegoly w %LOG%
-goto fail
-:unpack_failed
-call :say [BLAD] Rozpakowanie nie powiodlo sie. Szczegoly w %LOG%
-goto fail
-:copy_failed
-call :say [BLAD] Kopiowanie nie powiodlo sie - czy Deskflow z tego folderu jest zamkniety? Szczegoly w %LOG%
-goto fail
-
-:say
-echo %*
-echo %* >> "%LOG%"
-exit /b 0
-
-:fail
+set "DF_SELF=%~f0"
+set "DF_HERE=%~dp0"
+set "DF_TARGET=%~1"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Expression ([IO.File]::ReadAllText($env:DF_SELF))"
+set "RC=%errorlevel%"
 echo.
 pause
-exit /b 1
+exit /b %RC%
+#>
 
-:done
-echo.
-pause
-exit /b 0
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$repo = 'Fusik/deskflow-dual'
+$assetName = 'deskflow-dual.zip'
+$userAgent = 'deskflow-dual-updater'
+$here = $env:DF_HERE
+$target = if ($env:DF_TARGET) { $env:DF_TARGET } else { Join-Path $here 'Deskflow' }
+$target = [IO.Path]::GetFullPath($target)
+$log = Join-Path $here 'update-deskflow.log'
+$work = Join-Path $env:TEMP 'deskflow-dual-update'
+
+function Say([string]$text) {
+  Write-Host $text
+  Add-Content -LiteralPath $log -Value $text
+}
+
+function Invoke-GitCredential([string]$action, [string]$text) {
+  # git needs LF line endings and no byte order mark; .NET adds a BOM to redirected stdin
+  # when the console uses UTF-8, so the request goes through a file and cmd redirection
+  $request = Join-Path $env:TEMP ("deskflow-cred-{0}.txt" -f [guid]::NewGuid())
+  try {
+    [IO.File]::WriteAllText($request, $text.Replace("`r`n", "`n"), (New-Object Text.UTF8Encoding $false))
+    $output = cmd /c "git credential $action < `"$request`""
+    return ($output -join "`n")
+  } finally {
+    Remove-Item -LiteralPath $request -Force -ErrorAction SilentlyContinue
+  }
+}
+
+Set-Content -LiteralPath $log -Value ("[{0}] start" -f (Get-Date -Format s))
+try {
+  Say "Folder instalacji: $target"
+
+  if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    Say 'Brak Git - instaluje przez winget (logowanie do GitHuba obsluguje Git Credential Manager)...'
+    winget install --id Git.Git -e --accept-source-agreements --accept-package-agreements
+    Say 'Git zainstalowany. Zamknij to okno i uruchom skrypt ponownie.'
+    exit 0
+  }
+
+  # same login as "git clone" of private repos (e.g. BimViewer); the first time Git asks in the browser
+  $credential = Invoke-GitCredential 'fill' "protocol=https`nhost=github.com`n`n"
+  $tokenLine = ($credential -split "`n") | Where-Object { $_ -like 'password=*' } | Select-Object -First 1
+  if (-not $tokenLine) { throw 'Brak logowania do GitHuba. Uruchom skrypt ponownie i zaloguj sie w oknie Git.' }
+  $token = $tokenLine.Substring(9).Trim()
+  $headers = @{ Authorization = "Bearer $token"; 'X-GitHub-Api-Version' = '2022-11-28' }
+
+  # Windows PowerShell 5.1 returns a JSON array as one object, so index it without @()
+  $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=5" -Headers $headers -UserAgent $userAgent
+  # login worked: let Git keep it for the next run
+  Invoke-GitCredential 'approve' $credential | Out-Null
+  if (-not $releases) { throw "Brak release w $repo." }
+  $release = $releases[0]
+  $asset = $release.assets | Where-Object { $_.name -eq $assetName } | Select-Object -First 1
+  if (-not $asset) { throw "Release $($release.tag_name) nie ma pliku $assetName." }
+  Say "Wersja: $($release.tag_name)"
+
+  if (Test-Path $work) { Remove-Item -Recurse -Force $work }
+  New-Item -ItemType Directory -Force $work | Out-Null
+  $zip = Join-Path $work $assetName
+  Say "Pobieram $assetName ($([math]::Round($asset.size / 1MB, 1)) MB)..."
+  # GitHub redirects the asset to storage that must be called without the token
+  $request = [Net.HttpWebRequest]::Create($asset.url)
+  $request.AllowAutoRedirect = $false
+  $request.UserAgent = $userAgent
+  $request.Accept = 'application/octet-stream'
+  $request.Headers.Add('Authorization', "Bearer $token")
+  $response = $request.GetResponse()
+  $status = [int]$response.StatusCode
+  if ($status -ge 300 -and $status -lt 400) {
+    $location = $response.Headers['Location']
+    $response.Close()
+    (New-Object Net.WebClient).DownloadFile($location, $zip)
+  } else {
+    $file = [IO.File]::Create($zip)
+    try { $response.GetResponseStream().CopyTo($file) } finally { $file.Close(); $response.Close() }
+  }
+  if (-not (Test-Path $zip)) { throw 'Pobieranie nie powiodlo sie.' }
+
+  Say 'Zamykam Deskflow uruchomiony z folderu instalacji...'
+  Get-Process deskflow* -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($target, [StringComparison]::OrdinalIgnoreCase) } |
+    Stop-Process -Force
+  Start-Sleep -Seconds 1
+
+  Say 'Rozpakowuje...'
+  $unpacked = Join-Path $work 'unpacked'
+  Expand-Archive -LiteralPath $zip -DestinationPath $unpacked -Force
+  # everything except the settings folder; robocopy returns 8 or more on errors
+  & robocopy $unpacked $target /E /XD settings /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw 'Kopiowanie nie powiodlo sie - czy Deskflow z tego folderu jest zamkniety?' }
+
+  # first install: portable mode (settings next to the exe, no Windows service)
+  $settings = Join-Path $target 'settings'
+  if (-not (Test-Path $settings)) { New-Item -ItemType Directory -Force $settings | Out-Null }
+  $conf = Join-Path $settings 'Deskflow.conf'
+  if (-not (Test-Path $conf)) { New-Item -ItemType File $conf | Out-Null }
+
+  Remove-Item -Recurse -Force $work
+  Say "Zainstalowano $($release.tag_name) w $target"
+  Start-Process (Join-Path $target 'deskflow.exe')
+  exit 0
+} catch {
+  Say "[BLAD] $($_.Exception.Message)"
+  Say "Szczegoly: $log"
+  exit 1
+}
