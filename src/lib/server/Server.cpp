@@ -333,6 +333,7 @@ void Server::sendConnectedClientsIpc() const
     if (const auto address = socket ? socket->getPeerAddress() : std::string(); !address.empty())
       addressList.append(QStringLiteral("%1=%2").arg(QString::fromStdString(name), QString::fromStdString(address)));
   }
+  LOG_DEBUG("client addresses: %s", addressList.join(",").toStdString().c_str());
   ipcSendToClient("clientAddresses", addressList.join(","));
 
   QStringList clientList;
