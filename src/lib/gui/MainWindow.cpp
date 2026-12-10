@@ -27,6 +27,7 @@
 #include "gui/Messages.h"
 #include "gui/TlsUtility.h"
 #include "gui/core/CoreProcess.h"
+#include "gui/core/DualClientSettings.h"
 #include "gui/ipc/DaemonIpcClient.h"
 #include "gui/widgets/LogDock.h"
 #include "net/FingerprintDatabase.h"
@@ -62,6 +63,7 @@ using namespace deskflow::gui;
 MainWindow::MainWindow()
     : ui{std::make_unique<Ui::MainWindow>()},
       m_coreProcess(m_serverConfig),
+      m_dualClientProcess(m_serverConfig),
       m_trayIcon{new QSystemTrayIcon(this)},
       m_guiDupeChecker{new QLocalServer(this)},
       m_daemonIpcClient{new ipc::DaemonIpcClient(this)},
@@ -278,7 +280,21 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::unrecognisedClient, this, &MainWindow::handleUnrecognisedClient);
   connect(&m_coreProcess, &CoreProcess::connectionRefused, this, &MainWindow::handleConnectionRefused);
   connect(&m_coreProcess, &CoreProcess::retryIn, this, &MainWindow::updateTimeoutDelay);
-  connect(&m_coreProcess, &CoreProcess::peerFingerprint, this, &MainWindow::handlePeerFingerprint);
+  connect(&m_coreProcess, &CoreProcess::peerFingerprint, this, [this](const QString &fingerprint) {
+    handlePeerFingerprint(fingerprint, m_coreProcess);
+  });
+
+  m_dualClientProcess.setMode(CoreMode::Client);
+  m_dualClientProcess.setIpcName(QStringLiteral("%1-client").arg(kCoreIpcName));
+  connect(&m_dualClientProcess, &CoreProcess::peerFingerprint, this, [this](const QString &fingerprint) {
+    handlePeerFingerprint(fingerprint, m_dualClientProcess);
+  });
+  connect(&m_dualClientProcess, &CoreProcess::connectionStateChanged, this, [this](ConnectionState state) {
+    const auto text = state == ConnectionState::Connected ? tr("Two-way mode: connected to %1")
+                                                          : tr("Two-way mode: not connected to %1");
+    m_statusBar->showMessage(text.arg(Settings::value(Settings::Dual::RemoteHost).toString()));
+  });
+  applyDualArgs();
   connect(&m_coreProcess, &CoreProcess::missingKeyboardLayouts, this, &MainWindow::handleMissingKeyboardLayouts);
 
   connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStartCore, &QAction::trigger, Qt::UniqueConnection);
@@ -486,6 +502,10 @@ void MainWindow::openSettings()
     disconnect(&dialog, &SettingsDialog::requestRemoveAllSettings, nullptr, nullptr);
 
     applyConfig();
+    applyDualArgs();
+    if (!isDualEnabled()) {
+      stopDualClient();
+    }
 
     if (m_coreProcess.isStarted()) {
       m_coreProcess.restart();
@@ -524,6 +544,7 @@ void MainWindow::coreModeToggled(bool checked)
   if (m_coreProcess.isStarted() && m_coreProcess.mode() != mode)
     m_coreProcess.stop();
   m_coreProcess.setMode(mode);
+  applyDualArgs();
 
   Settings::setValue(Settings::Core::CoreMode, mode);
   Settings::save();
@@ -854,19 +875,19 @@ void MainWindow::handleMissingKeyboardLayouts(const QString &layouts)
   }
 }
 
-void MainWindow::handlePeerFingerprint(const QString &fingerprint)
+void MainWindow::handlePeerFingerprint(const QString &fingerprint, CoreProcess &process)
 {
   const auto sha256Text = QString(fingerprint).remove(':');
   const Fingerprint sha256 = {QCryptographicHash::Sha256, QByteArray::fromHex(sha256Text.toLatin1())};
 
-  const bool isClient = m_coreProcess.mode() == CoreMode::Client;
+  const bool isClient = process.mode() == CoreMode::Client;
   if ((isClient && m_checkedServers.contains(sha256Text)) || (!isClient && m_checkedClients.contains(sha256Text))) {
     qDebug("ignoring fingerprint, already handled");
     return;
   }
 
   FingerprintDatabase db;
-  db.read(trustedFingerprintDatabase());
+  db.read(trustedFingerprintDatabase(process));
 
   if (db.isTrusted(sha256)) {
     qDebug("fingerprint is trusted");
@@ -875,7 +896,10 @@ void MainWindow::handlePeerFingerprint(const QString &fingerprint)
 
   if (isClient) {
     m_checkedServers.append(sha256Text);
-    m_coreProcess.stop();
+    if (&process == &m_dualClientProcess)
+      stopDualClient();
+    else
+      process.stop();
   } else {
     m_checkedClients.append(sha256Text);
   }
@@ -885,14 +909,20 @@ void MainWindow::handlePeerFingerprint(const QString &fingerprint)
 
   if (fingerprintDialog.exec() == QDialog::Accepted) {
     db.addTrusted(sha256);
-    if (!db.write(trustedFingerprintDatabase())) {
-      qCritical().noquote() << "unable to write fingerprint to db:" << trustedFingerprintDatabase();
-      m_coreProcess.stop();
+    if (!db.write(trustedFingerprintDatabase(process))) {
+      qCritical().noquote() << "unable to write fingerprint to db:" << trustedFingerprintDatabase(process);
+      if (&process == &m_dualClientProcess)
+        stopDualClient();
+      else
+        process.stop();
       return;
     }
     if (isClient) {
       m_checkedServers.removeAll(sha256Text);
-      m_coreProcess.start();
+      if (&process == &m_dualClientProcess)
+        startDualClient();
+      else
+        process.start();
     } else {
       m_checkedClients.removeAll(sha256Text);
     }
@@ -961,6 +991,12 @@ void MainWindow::coreProcessStateChanged(ProcessState state)
 {
   using enum ProcessState;
   updateStatus();
+  if (state == Started) {
+    startDualClient();
+  } else if (state == Stopped) {
+    stopDualClient();
+  }
+
   if (state == Started) {
     qDebug() << "recording that core has started";
     Settings::setValue(Settings::Gui::AutoStartCore, true);
@@ -1218,9 +1254,9 @@ void MainWindow::setHostName()
   applyConfig();
 }
 
-QString MainWindow::trustedFingerprintDatabase() const
+QString MainWindow::trustedFingerprintDatabase(const CoreProcess &process) const
 {
-  const bool isClient = m_coreProcess.mode() == CoreMode::Client;
+  const bool isClient = process.mode() == CoreMode::Client;
   return isClient ? Settings::tlsTrustedServersDb() : Settings::tlsTrustedClientsDb();
 }
 
@@ -1361,4 +1397,47 @@ bool MainWindow::canRunCore() const
   const bool isServer = mode == Settings::CoreMode::Server;
   const bool isClient = mode == Settings::CoreMode::Client;
   return ((isServer || isClient) && (isClient && !ui->cbHostname->currentText().isEmpty()) || isServer);
+}
+
+bool MainWindow::isDualEnabled() const
+{
+  // the daemon (service mode) does not pass command line args to the core, so two-way mode needs desktop mode
+  return m_coreProcess.mode() == CoreMode::Server && Settings::value(Settings::Dual::Enabled).toBool() &&
+         !Settings::value(Settings::Dual::RemoteHost).toString().isEmpty() &&
+         Settings::value(Settings::Core::ProcessMode).value<Settings::ProcessMode>() == Settings::ProcessMode::Desktop;
+}
+
+void MainWindow::applyDualArgs()
+{
+  if (Settings::value(Settings::Dual::Enabled).toBool() && !isDualEnabled() &&
+      m_coreProcess.mode() == CoreMode::Server) {
+    qWarning("two-way mode is on but inactive: it needs server mode, the other computer's address "
+             "and the background service turned off");
+  }
+  m_coreProcess.setExtraArgs(isDualEnabled() ? QStringList{QStringLiteral("--dual")} : QStringList{});
+}
+
+void MainWindow::startDualClient()
+{
+  if (!isDualEnabled() || m_dualClientProcess.isStarted())
+    return;
+
+  const auto target = deskflow::gui::dualClientSettingsFile();
+  const auto remoteHost = Settings::value(Settings::Dual::RemoteHost).toString();
+  if (!deskflow::gui::writeDualClientSettings(Settings::settingsFile(), target, remoteHost)) {
+    qCritical("two-way mode: unable to prepare client settings");
+    return;
+  }
+
+  m_dualClientProcess.setExtraArgs(
+      {QStringLiteral("--dual"), QStringLiteral("--new-instance"), QStringLiteral("--settings"), target,
+       QStringLiteral("--ipc-name"), QStringLiteral("%1-client").arg(kCoreIpcName)}
+  );
+  m_dualClientProcess.start(Settings::ProcessMode::Desktop);
+}
+
+void MainWindow::stopDualClient()
+{
+  if (m_dualClientProcess.processState() != ProcessState::Stopped)
+    m_dualClientProcess.stop(Settings::ProcessMode::Desktop);
 }
