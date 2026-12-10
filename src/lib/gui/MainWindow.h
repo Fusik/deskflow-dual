@@ -120,6 +120,7 @@ private:
   void handleConnectionRefused(deskflow::core::ConnectionRefusal reason);
   void handlePeerFingerprint(const QString &fingerprint, deskflow::gui::CoreProcess &process);
   void handleMissingKeyboardLayouts(const QString &layouts);
+  void handleFileTransfer(const QString &args);
   void closeEvent(QCloseEvent *event) override;
   bool maybeHideToTray();
   void secureSocket(bool secureSocket);

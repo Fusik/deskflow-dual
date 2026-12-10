@@ -296,6 +296,8 @@ void MainWindow::connectSlots()
   });
   applyDualArgs();
   connect(&m_coreProcess, &CoreProcess::missingKeyboardLayouts, this, &MainWindow::handleMissingKeyboardLayouts);
+  connect(&m_coreProcess, &CoreProcess::fileTransfer, this, &MainWindow::handleFileTransfer);
+  connect(&m_dualClientProcess, &CoreProcess::fileTransfer, this, &MainWindow::handleFileTransfer);
 
   connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStartCore, &QAction::trigger, Qt::UniqueConnection);
 
@@ -1440,4 +1442,34 @@ void MainWindow::stopDualClient()
 {
   if (m_dualClientProcess.processState() != ProcessState::Stopped)
     m_dualClientProcess.stop(Settings::ProcessMode::Desktop);
+}
+
+void MainWindow::handleFileTransfer(const QString &args)
+{
+  const auto parts = args.split('|');
+  if (parts.size() < 4) {
+    qWarning() << "bad file transfer notification:" << args;
+    return;
+  }
+  const auto &state = parts.at(0);
+  const auto files = parts.at(1).toInt();
+  const auto megabytes = QString::number(parts.at(2).toULongLong() / (1024.0 * 1024.0), 'f', 1);
+  const auto text = parts.mid(3).join('|');
+
+  QString message;
+  auto icon = QSystemTrayIcon::Information;
+  if (state == "started") {
+    message = tr("Copying %n file(s) (%1 MB)...", nullptr, files).arg(megabytes);
+  } else if (state == "done") {
+    message = tr("Files ready - press Ctrl+V to paste");
+  } else if (state == "tooLarge") {
+    message = tr("Too large to copy: %1 MB (limit 100 MB)").arg(megabytes);
+    icon = QSystemTrayIcon::Warning;
+  } else if (state == "failed") {
+    message = tr("Copying files failed: %1").arg(text);
+    icon = QSystemTrayIcon::Warning;
+  } else {
+    return;
+  }
+  m_trayIcon->showMessage(kAppName, message, icon, 4000);
 }
