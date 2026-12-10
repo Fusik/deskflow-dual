@@ -17,6 +17,7 @@ private Q_SLOTS:
   void tooLargeOnlyNotifies();
   void unknownOfferFails();
   void newManifestReplacesOld();
+  void sameManifestDownloadsOnce();
 
 private:
   Log m_log;

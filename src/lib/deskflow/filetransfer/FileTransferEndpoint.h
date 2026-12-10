@@ -66,6 +66,8 @@ private:
   std::unique_ptr<FileSender> m_sender;
   std::unique_ptr<FileReceiver> m_receiver;
   CompletedFn m_onCompleted;
+  std::string m_lastCompletedId;                 //!< same offer again: reuse instead of downloading
+  std::vector<std::string> m_lastCompletedPaths;
   EventQueueTimer *m_timer = nullptr;
   EventQueueTimer *m_staleTimer = nullptr; //!< fired one-shot timer, deleted outside its own handler
 };

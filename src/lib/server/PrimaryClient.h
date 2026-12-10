@@ -90,6 +90,12 @@ public:
   */
   virtual KeyModifierMask getToggleMask() const;
 
+  //! True when the server has clipboard data the primary computer has not been given yet
+  bool isClipboardDirty(ClipboardID id) const
+  {
+    return m_clipboardDirty[id];
+  }
+
   //! Get computer lock state
   /*!
   Returns true if the user is locked to the computer.

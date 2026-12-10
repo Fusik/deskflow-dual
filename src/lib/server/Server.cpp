@@ -1462,6 +1462,12 @@ void Server::sendClipboardTo(BaseClientProxy *dst, ClipboardID id)
     return;
   }
 
+  // like the client proxies, only act when the primary has not received this clipboard yet;
+  // otherwise every return of the cursor would download the same files again
+  if (!m_primaryClient->isClipboardDirty(id)) {
+    return;
+  }
+
   Clipboard local;
   const auto manifest = deskflow::filetransfer::fromWire(info.m_clipboard, local);
   dst->setClipboard(id, &local);
@@ -1478,6 +1484,8 @@ void Server::sendClipboardTo(BaseClientProxy *dst, ClipboardID id)
   owner->receiveFiles(*manifest, [this, id](const std::vector<std::string> &paths) {
     Clipboard files;
     deskflow::filetransfer::setLocalFiles(files, paths);
+    // setClipboard on the primary is ignored when clean, and it was made clean above
+    m_primaryClient->setClipboardDirty(id, true);
     m_primaryClient->setClipboard(id, &files);
   });
 }

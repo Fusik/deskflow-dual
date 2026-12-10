@@ -10,6 +10,8 @@
 #include "deskflow/ipc/CoreIpc.h"
 #include "io/IStream.h"
 
+#include <algorithm>
+
 namespace deskflow::filetransfer {
 
 FileTransferEndpoint::FileTransferEndpoint(
@@ -54,6 +56,26 @@ void FileTransferEndpoint::notify(const QString &state, const FileManifest &mani
 
 void FileTransferEndpoint::startReceive(const FileManifest &manifest, CompletedFn onCompleted)
 {
+  if (isReceiving() && m_receiver->manifest().id == manifest.id) {
+    LOG_DEBUG("file transfer: offer %s already downloading", manifest.id.c_str());
+    m_onCompleted = std::move(onCompleted);
+    return;
+  }
+
+  if (!manifest.tooLarge && manifest.id == m_lastCompletedId) {
+    std::error_code ec;
+    const bool stillThere = std::all_of(
+        m_lastCompletedPaths.begin(), m_lastCompletedPaths.end(),
+        [&ec](const std::string &path) { return std::filesystem::exists(pathFromUtf8(path), ec); }
+    );
+    if (stillThere) {
+      LOG_DEBUG("file transfer: offer %s already received, reusing files", manifest.id.c_str());
+      if (onCompleted)
+        onCompleted(m_lastCompletedPaths);
+      return;
+    }
+  }
+
   if (m_receiver) {
     m_receiver->abort("replaced by a newer copy");
     m_receiver.reset();
@@ -117,8 +139,10 @@ void FileTransferEndpoint::finishReceive()
   if (receiver->state() == FileReceiver::State::Completed) {
     LOG_INFO("file transfer: received %llu bytes", receiver->receivedBytes());
     notify(QStringLiteral("done"), receiver->manifest());
+    m_lastCompletedId = receiver->manifest().id;
+    m_lastCompletedPaths = receiver->topLevelPaths();
     if (onCompleted)
-      onCompleted(receiver->topLevelPaths());
+      onCompleted(m_lastCompletedPaths);
   } else {
     notify(QStringLiteral("failed"), receiver->manifest(), QString::fromStdString(receiver->error()));
   }

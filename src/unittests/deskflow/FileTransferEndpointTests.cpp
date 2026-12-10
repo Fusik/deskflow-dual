@@ -111,4 +111,35 @@ void FileTransferEndpointTests::newManifestReplacesOld()
   QVERIFY(completed[0].ends_with("b.txt"));
 }
 
+void FileTransferEndpointTests::sameManifestDownloadsOnce()
+{
+  QTemporaryDir src;
+  QTemporaryDir dst;
+  const fs::path file = fs::path(src.path().toStdWString()) / "a.txt";
+  std::ofstream(file, std::ios::binary) << "payload";
+  Pair pair(dst.path().toStdWString());
+  const auto manifest = pair.senderRegistry.createOffer({pathToUtf8(file)});
+
+  int completions = 0;
+  std::vector<std::string> firstPaths;
+  std::vector<std::string> secondPaths;
+  pair.receiver->startReceive(manifest, [&](const auto &paths) {
+    ++completions;
+    firstPaths = paths;
+  });
+  pair.pump();
+  const auto notesAfterFirst = pair.notes.size();
+
+  // the same clipboard arrives again (e.g. cursor came back): no second download, clipboard set again
+  pair.receiver->startReceive(manifest, [&](const auto &paths) {
+    ++completions;
+    secondPaths = paths;
+  });
+  pair.pump();
+
+  QCOMPARE(completions, 2);
+  QCOMPARE(secondPaths, firstPaths);
+  QCOMPARE(pair.notes.size(), notesAfterFirst); // no "started"/"done" notification for the repeat
+}
+
 QTEST_MAIN(FileTransferEndpointTests)
