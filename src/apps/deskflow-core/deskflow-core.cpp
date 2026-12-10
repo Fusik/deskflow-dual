@@ -110,7 +110,9 @@ int main(int argc, char **argv)
   if (sharedMemory.attach())
     sharedMemory.detach();
 
-  if (!sharedMemory.create(1) && parser.singleInstanceOnly()) {
+  // an extra instance (--new-instance, e.g. the two-way client) must not take the lock, or the
+  // regular instance could not start while it runs
+  if (parser.singleInstanceOnly() && !sharedMemory.create(1)) {
     LOG_WARN("an instance of deskflow core is already running");
     return s_exitDuplicate;
   }

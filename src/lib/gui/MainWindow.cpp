@@ -290,6 +290,12 @@ void MainWindow::connectSlots()
   connect(&m_dualClientProcess, &CoreProcess::peerFingerprint, this, [this](const QString &fingerprint) {
     handlePeerFingerprint(fingerprint, m_dualClientProcess);
   });
+  connect(&m_dualClientProcess, &CoreProcess::processStateChanged, this, [this](ProcessState state) {
+    if (state == ProcessState::Stopped && m_dualRestartPending) {
+      m_dualRestartPending = false;
+      startDualClient();
+    }
+  });
   connect(&m_dualClientProcess, &CoreProcess::connectionStateChanged, this, [this](ConnectionState state) {
     const auto text = state == ConnectionState::Connected ? tr("Two-way mode: connected to %1")
                                                           : tr("Two-way mode: not connected to %1");
@@ -1300,9 +1306,9 @@ void MainWindow::followConnectedClient(const QStringList &clients)
     startDualClient();
     return;
   }
-  // the client is connected to another host: restart it once it has stopped
+  // the client is connected to another host: start it again once it has really stopped
+  m_dualRestartPending = true;
   stopDualClient();
-  QTimer::singleShot(1500, this, [this] { startDualClient(); });
 }
 
 void MainWindow::daemonIpcClientConnectionFailed()
@@ -1450,7 +1456,8 @@ void MainWindow::applyDualArgs()
 
 void MainWindow::startDualClient()
 {
-  if (!isDualEnabled() || m_dualClientProcess.isStarted())
+  // only from Stopped: starting again while Starting/RetryPending would leave the earlier process running
+  if (!isDualEnabled() || m_dualClientProcess.processState() != ProcessState::Stopped)
     return;
 
   const auto target = deskflow::gui::dualClientSettingsFile();

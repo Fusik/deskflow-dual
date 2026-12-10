@@ -181,6 +181,7 @@ private:
   ServerConfig m_serverConfig;
   deskflow::gui::CoreProcess m_coreProcess;
   deskflow::gui::CoreProcess m_dualClientProcess;
+  bool m_dualRestartPending = false; //!< start the two-way client again once it has stopped
   QSet<QString> m_ignoredClients;
   bool m_newClientPromptShowing = false;
   bool m_serverConfigDialogVisible = false;
