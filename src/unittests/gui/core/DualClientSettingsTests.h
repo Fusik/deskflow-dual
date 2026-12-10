@@ -14,8 +14,8 @@ private Q_SLOTS:
   void copiesAndOverrides();
   void failsOnMissingSource();
   void autoHostNoClients();
-  void autoHostEnablesForFirstClient();
-  void autoHostKeepsSameHost();
-  void autoHostRespectsUserDisable();
-  void autoHostSwitchesToNewClient();
+  void autoHostFillsEmptyHost();
+  void autoHostOnlyInTwoWayMode();
+  void autoHostKeepsUserHost();
+  void autoHostPrefersAddress();
 };

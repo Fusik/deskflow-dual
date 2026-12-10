@@ -13,6 +13,7 @@
 #include "gui/FileTail.h"
 #include "gui/config/ServerConfig.h"
 
+#include <QHash>
 #include <QMutex>
 #include <QObject>
 #include <QProcess>
@@ -97,6 +98,8 @@ Q_SIGNALS:
   void secureSocket(bool enabled);
   void daemonIpcClientConnectionFailed();
   void connectedClientsChanged(const QStringList &clients);
+  //! computer name -> IP address of each connected client
+  void clientAddressesChanged(const QHash<QString, QString> &addresses);
   void securityLevelChanged(QString securityLevel);
   void unrecognisedClient(const QString &clientName);
   void connectionRefused(deskflow::core::ConnectionRefusal reason);

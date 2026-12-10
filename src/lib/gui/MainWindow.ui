@@ -196,6 +196,25 @@
             </property>
            </widget>
           </item>
+          <item>
+           <widget class="QRadioButton" name="rbModeDual">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Minimum" vsizetype="Maximum">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="toolTip">
+             <string>Both computers keep their own keyboard and mouse and each can control the other.
+This computer runs as a server and also connects to the other computer.
+Choose this on both computers.</string>
+            </property>
+            <property name="text">
+             <string>Two-way: both computers
+control each other</string>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>
@@ -420,6 +439,16 @@
                </property>
                <property name="insertPolicy">
                 <enum>QComboBox::NoInsert</enum>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btnSearchHosts">
+               <property name="toolTip">
+                <string>Find computers running Deskflow in this network</string>
+               </property>
+               <property name="text">
+                <string>Find</string>
                </property>
               </widget>
              </item>

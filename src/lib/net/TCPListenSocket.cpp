@@ -99,7 +99,14 @@ std::unique_ptr<IDataSocket> TCPListenSocket::accept()
 {
   std::unique_ptr<IDataSocket> socket;
   try {
-    socket = std::make_unique<TCPSocket>(m_events, m_socketMultiplexer, ARCH->acceptSocket(m_socket, nullptr));
+    ArchNetAddress peer = nullptr;
+    const auto accepted = ARCH->acceptSocket(m_socket, &peer);
+    const auto peerAddress = peer ? ARCH->addrToString(peer) : std::string();
+    if (peer)
+      ARCH->closeAddr(peer);
+    auto tcpSocket = std::make_unique<TCPSocket>(m_events, m_socketMultiplexer, accepted);
+    tcpSocket->setPeerAddress(peerAddress);
+    socket = std::move(tcpSocket);
     setListeningJob();
     return socket;
   } catch (ArchNetworkException &) {

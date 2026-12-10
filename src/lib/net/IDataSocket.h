@@ -54,4 +54,10 @@ public:
   void *getEventTarget() const override;
 
   virtual bool isFatal() const = 0;
+
+  //! Address of the other computer of an accepted connection; empty when not known
+  virtual std::string getPeerAddress() const
+  {
+    return {};
+  }
 };

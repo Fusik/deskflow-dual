@@ -18,6 +18,8 @@
 #include "deskflow/PacketStreamFilter.h"
 #include "deskflow/ProtocolTypes.h"
 #include "deskflow/StreamChunker.h"
+#include "io/StreamFilter.h"
+#include "net/IDataSocket.h"
 #include "deskflow/ipc/CoreIpc.h"
 #include "net/TCPSocket.h"
 #include "deskflow/filetransfer/FileClipboardBridge.h"
@@ -319,6 +321,20 @@ void Server::getClients(std::vector<std::string> &list) const
 void Server::sendConnectedClientsIpc() const
 {
   const auto primaryName = getName(m_primaryClient);
+
+  // addresses first, so the GUI knows them when it gets the new client list
+  QStringList addressList;
+  for (const auto &[name, client] : m_clients) {
+    if (name == primaryName)
+      continue;
+    const auto *proxy = dynamic_cast<const ClientProxy *>(client);
+    const auto *filter = proxy ? dynamic_cast<const StreamFilter *>(proxy->getStream()) : nullptr;
+    const auto *socket = filter ? dynamic_cast<const IDataSocket *>(filter->getStream()) : nullptr;
+    if (const auto address = socket ? socket->getPeerAddress() : std::string(); !address.empty())
+      addressList.append(QStringLiteral("%1=%2").arg(QString::fromStdString(name), QString::fromStdString(address)));
+  }
+  ipcSendToClient("clientAddresses", addressList.join(","));
+
   QStringList clientList;
   for (const auto &[name, _] : m_clients) {
     if (name != primaryName) {

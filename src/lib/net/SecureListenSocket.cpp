@@ -32,9 +32,13 @@ std::unique_ptr<IDataSocket> SecureListenSocket::accept()
 {
   std::unique_ptr<SecureSocket> secureSocket;
   try {
-    secureSocket = std::make_unique<SecureSocket>(
-        events(), socketMultiplexer(), ARCH->acceptSocket(socket(), nullptr), m_securityLevel
-    );
+    ArchNetAddress peer = nullptr;
+    const auto accepted = ARCH->acceptSocket(socket(), &peer);
+    const auto peerAddress = peer ? ARCH->addrToString(peer) : std::string();
+    if (peer)
+      ARCH->closeAddr(peer);
+    secureSocket = std::make_unique<SecureSocket>(events(), socketMultiplexer(), accepted, m_securityLevel);
+    secureSocket->setPeerAddress(peerAddress);
     secureSocket->initSsl(true);
 
     setListeningJob();

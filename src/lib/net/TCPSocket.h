@@ -36,6 +36,16 @@ public:
   TCPSocket(TCPSocket &&) = delete;
   ~TCPSocket() override;
 
+  //! set by the listen socket for an accepted connection
+  void setPeerAddress(const std::string &address)
+  {
+    m_peerAddress = address;
+  }
+  std::string getPeerAddress() const override
+  {
+    return m_peerAddress;
+  }
+
   TCPSocket &operator=(TCPSocket const &) = delete;
   TCPSocket &operator=(TCPSocket &&) = delete;
 
@@ -128,6 +138,7 @@ protected:
   StreamBuffer m_outputBuffer;
 
 private:
+  std::string m_peerAddress;
   void init();
 
   void sendConnectionFailedEvent(const char *);

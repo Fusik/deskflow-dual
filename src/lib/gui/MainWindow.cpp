@@ -84,7 +84,8 @@ MainWindow::MainWindow()
       m_actionRestartCore{new QAction(this)},
       m_actionStopCore{new QAction(this)},
       m_actionShowHelp{new QAction(this)},
-      m_networkMonitor{new NetworkMonitor(this)}
+      m_networkMonitor{new NetworkMonitor(this)},
+      m_networkScanner{new deskflow::gui::NetworkScanner(this)}
 {
   ui->setupUi(this);
 
@@ -219,8 +220,12 @@ void MainWindow::setupControls()
   ui->clientOptions->setVisible(false);
 
   const auto coreMode = Settings::value(Settings::Core::CoreMode).value<Settings::CoreMode>();
+  // two-way mode is a server that also connects to the other computer
+  const bool dualMode = coreMode == Settings::CoreMode::Server && Settings::value(Settings::Dual::Enabled).toBool();
   ui->rbModeClient->setChecked(coreMode == Settings::CoreMode::Client);
-  ui->rbModeServer->setChecked(coreMode == Settings::CoreMode::Server);
+  ui->rbModeServer->setChecked(coreMode == Settings::CoreMode::Server && !dualMode);
+  ui->rbModeDual->setChecked(dualMode);
+  ui->btnSearchHosts->setIcon(QIcon::fromTheme(QStringLiteral("edit-find")));
 
   ui->lineEditName->setValidator(new QRegularExpressionValidator(m_nameRegEx, this));
   ui->lineEditName->setVisible(false);
@@ -277,6 +282,9 @@ void MainWindow::connectSlots()
   if (!deskflow::platform::isMac())
     connect(m_trayIcon, &QSystemTrayIcon::activated, this, &MainWindow::trayIconActivated);
 
+  connect(&m_coreProcess, &CoreProcess::clientAddressesChanged, this, [this](const QHash<QString, QString> &addresses) {
+    m_clientAddresses = addresses;
+  });
   connect(&m_coreProcess, &CoreProcess::connectedClientsChanged, this, &MainWindow::serverClientsChanged);
   connect(&m_coreProcess, &CoreProcess::unrecognisedClient, this, &MainWindow::handleUnrecognisedClient);
   connect(&m_coreProcess, &CoreProcess::connectionRefused, this, &MainWindow::handleConnectionRefused);
@@ -310,8 +318,23 @@ void MainWindow::connectSlots()
 
   connect(ui->btnRestartCore, &QPushButton::clicked, this, &MainWindow::resetCore);
 
-  connect(ui->cbHostname->lineEdit(), &QLineEdit::returnPressed, ui->btnToggleCore, &QPushButton::click);
+  connect(ui->cbHostname->lineEdit(), &QLineEdit::returnPressed, this, [this] {
+    // a running two-way server keeps running: Enter only applies the new host
+    if (isDualModeSelected() && m_coreProcess.isStarted()) {
+      applyDualHost();
+      return;
+    }
+    ui->btnToggleCore->click();
+  });
   connect(ui->cbHostname, &QComboBox::editTextChanged, this, &MainWindow::remoteHostChanged);
+  connect(ui->cbHostname->lineEdit(), &QLineEdit::editingFinished, this, &MainWindow::applyDualHost);
+  connect(ui->cbHostname, &QComboBox::activated, this, [this] { applyDualHost(); });
+  connect(ui->btnSearchHosts, &QPushButton::clicked, this, &MainWindow::searchHosts);
+  connect(m_networkScanner, &deskflow::gui::NetworkScanner::hostFound, this, [this](const QString &address, const QString &name) {
+    if (!name.isEmpty() || !m_foundHosts.contains(address))
+      m_foundHosts.insert(address, name);
+  });
+  connect(m_networkScanner, &deskflow::gui::NetworkScanner::finished, this, &MainWindow::showFoundHosts);
 
   connect(ui->btnSaveServerConfig, &QPushButton::clicked, this, &MainWindow::saveServerConfig);
   connect(ui->btnConfigureServer, &QPushButton::clicked, this, [this] { showConfigureServer(""); });
@@ -320,6 +343,7 @@ void MainWindow::connectSlots()
 
   connect(ui->rbModeServer, &QRadioButton::toggled, this, &MainWindow::coreModeToggled);
   connect(ui->rbModeClient, &QRadioButton::toggled, this, &MainWindow::coreModeToggled);
+  connect(ui->rbModeDual, &QRadioButton::toggled, this, &MainWindow::coreModeToggled);
 
   connect(m_logDock->toggleViewAction(), &QAction::toggled, this, &MainWindow::toggleLogVisible);
 
@@ -543,22 +567,30 @@ void MainWindow::coreModeToggled(bool checked)
 
   Settings::CoreMode mode = Settings::CoreMode::None;
 
-  if (ui->rbModeServer->isChecked())
+  if (ui->rbModeServer->isChecked() || ui->rbModeDual->isChecked())
     mode = Settings::CoreMode::Server;
   if (ui->rbModeClient->isChecked())
     mode = Settings::CoreMode::Client;
+  const bool dual = ui->rbModeDual->isChecked();
 
-  qDebug() << QStringLiteral("change mode to: %1").arg(QVariant::fromValue(mode).toString());
+  qDebug() << QStringLiteral("change mode to: %1%2").arg(QVariant::fromValue(mode).toString(), dual ? " (two-way)" : "");
 
   if (m_coreProcess.isStarted() && m_coreProcess.mode() != mode)
     m_coreProcess.stop();
   m_coreProcess.setMode(mode);
-  applyDualArgs();
 
   Settings::setValue(Settings::Core::CoreMode, mode);
+  Settings::setValue(Settings::Dual::Enabled, dual);
   Settings::save();
+  applyDualArgs();
 
   updateModeControls();
+
+  // a running server already listens for the two-way client (--dual), so only the client changes
+  if (dual)
+    startDualClient();
+  else
+    stopDualClient();
 }
 
 void MainWindow::updateModeControls()
@@ -567,9 +599,14 @@ void MainWindow::updateModeControls()
   const bool isServer = mode == Settings::CoreMode::Server;
   const bool isClient = mode == Settings::CoreMode::Client;
 
+  const bool isDual = isServer && isDualModeSelected();
+
   ui->serverOptions->setVisible(isServer);
-  ui->clientOptions->setVisible(isClient);
+  // two-way mode also needs the other computer's address
+  ui->clientOptions->setVisible(isClient || isDual);
+  ui->btnConfigureClient->setVisible(!isDual);
   ui->lblNoMode->setVisible(!isServer && !isClient);
+  showHostForMode();
   toggleCanRunCore(canRunCore());
 
   ui->lblIpAddresses->setVisible(
@@ -763,10 +800,11 @@ void MainWindow::saveSettings() const
 {
   if (ui->rbModeClient->isChecked()) {
     Settings::setValue(Settings::Core::CoreMode, Settings::CoreMode::Client);
-  } else if (ui->rbModeServer->isChecked()) {
+  } else if (ui->rbModeServer->isChecked() || ui->rbModeDual->isChecked()) {
     Settings::setValue(Settings::Core::CoreMode, Settings::CoreMode::Server);
   }
-  if (!ui->cbHostname->currentText().isEmpty()) {
+  Settings::setValue(Settings::Dual::Enabled, ui->rbModeDual->isChecked());
+  if (!ui->rbModeDual->isChecked() && !ui->cbHostname->currentText().isEmpty()) {
     Settings::setValue(Settings::Client::RemoteHost, ui->cbHostname->currentText());
   }
   Settings::save();
@@ -1292,23 +1330,16 @@ void MainWindow::serverClientsChanged(const QStringList &clients)
 void MainWindow::followConnectedClient(const QStringList &clients)
 {
   const auto host = deskflow::gui::dualHostFromClients(
-      Settings::value(Settings::Dual::Enabled).toBool(), Settings::value(Settings::Dual::RemoteHost).toString(), clients
+      isDualModeSelected(), Settings::value(Settings::Dual::RemoteHost).toString(), clients, m_clientAddresses
   );
   if (!host)
     return;
 
-  qInfo().noquote() << "two-way mode: following connected computer" << *host;
-  Settings::setValue(Settings::Dual::Enabled, true);
+  qInfo().noquote() << "two-way mode: connecting back to" << *host;
   Settings::setValue(Settings::Dual::RemoteHost, *host);
   Settings::save();
-
-  if (m_dualClientProcess.processState() == ProcessState::Stopped) {
-    startDualClient();
-    return;
-  }
-  // the client is connected to another host: start it again once it has really stopped
-  m_dualRestartPending = true;
-  stopDualClient();
+  showHostForMode();
+  startDualClient();
 }
 
 void MainWindow::daemonIpcClientConnectionFailed()
@@ -1329,6 +1360,13 @@ void MainWindow::toggleCanRunCore(bool enableButtons)
 
 void MainWindow::remoteHostChanged(const QString &newRemoteHost)
 {
+  if (isDualModeSelected()) {
+    // the field holds the other computer of two-way mode; applied by applyDualHost
+    Settings::setValue(Settings::Dual::RemoteHost, newRemoteHost.trimmed());
+    m_dualHostEdited = true;
+    return;
+  }
+
   m_coreProcess.setAddress(newRemoteHost);
   toggleCanRunCore(!newRemoteHost.isEmpty() && ui->rbModeClient->isChecked());
   if (newRemoteHost.isEmpty()) {
@@ -1441,10 +1479,10 @@ bool MainWindow::isDualEnabled() const
 
 void MainWindow::applyDualArgs()
 {
-  if (Settings::value(Settings::Dual::Enabled).toBool() && !isDualEnabled() &&
-      m_coreProcess.mode() == CoreMode::Server) {
-    qWarning("two-way mode is on but inactive: it needs server mode, the other computer's address "
-             "and the background service turned off");
+  const bool desktopMode =
+      Settings::value(Settings::Core::ProcessMode).value<Settings::ProcessMode>() == Settings::ProcessMode::Desktop;
+  if (isDualModeSelected() && !desktopMode) {
+    qWarning("two-way mode needs the background service turned off (Preferences, Advanced)");
   }
   // the server always listens for the local two-way client, so two-way mode can be switched on
   // (also automatically, when a computer connects) without restarting the server
@@ -1457,7 +1495,7 @@ void MainWindow::applyDualArgs()
 void MainWindow::startDualClient()
 {
   // only from Stopped: starting again while Starting/RetryPending would leave the earlier process running
-  if (!isDualEnabled() || m_dualClientProcess.processState() != ProcessState::Stopped)
+  if (!isDualEnabled() || !m_coreProcess.isStarted() || m_dualClientProcess.processState() != ProcessState::Stopped)
     return;
 
   const auto target = deskflow::gui::dualClientSettingsFile();
@@ -1476,8 +1514,94 @@ void MainWindow::startDualClient()
 
 void MainWindow::stopDualClient()
 {
+  m_dualRestartPending = false;
   if (m_dualClientProcess.processState() != ProcessState::Stopped)
     m_dualClientProcess.stop(Settings::ProcessMode::Desktop);
+}
+
+void MainWindow::restartDualClient()
+{
+  if (m_dualClientProcess.processState() == ProcessState::Stopped) {
+    startDualClient();
+    return;
+  }
+  // start it again once it has really stopped, or two clients would run;
+  // the flag is set first because stop() may report Stopped right away
+  m_dualRestartPending = true;
+  m_dualClientProcess.stop(Settings::ProcessMode::Desktop);
+}
+
+bool MainWindow::isDualModeSelected() const
+{
+  return ui->rbModeDual->isChecked();
+}
+
+void MainWindow::showHostForMode()
+{
+  // one field: the server to connect to (client mode) or the other computer (two-way mode)
+  const auto host = isDualModeSelected() ? Settings::value(Settings::Dual::RemoteHost).toString()
+                                         : Settings::value(Settings::Client::RemoteHost).toString();
+  QSignalBlocker blocker(ui->cbHostname);
+  ui->cbHostname->setCurrentText(host);
+  ui->cbHostname->setToolTip(
+      isDualModeSelected() ? tr("Address or name of the other computer. Filled in automatically when it connects to "
+                                "this one; Find searches the network.")
+                           : tr("<html>Hostname or IP address of the server computer.<br/>May contain a comma "
+                                "seperated list.</html>")
+  );
+  if (!isDualModeSelected())
+    m_coreProcess.setAddress(host);
+  m_dualHostEdited = false;
+}
+
+void MainWindow::applyDualHost()
+{
+  if (!isDualModeSelected() || !m_dualHostEdited)
+    return;
+  m_dualHostEdited = false;
+  Settings::save();
+  qInfo().noquote() << "two-way mode: other computer is now" << Settings::value(Settings::Dual::RemoteHost).toString();
+  restartDualClient();
+}
+
+void MainWindow::searchHosts()
+{
+  if (m_networkScanner->isScanning())
+    return;
+  m_foundHosts.clear();
+  ui->btnSearchHosts->setEnabled(false);
+  ui->btnSearchHosts->setText(tr("Searching..."));
+  const auto port = static_cast<quint16>(Settings::value(Settings::Core::Port).toInt());
+  m_networkScanner->scan(
+      deskflow::gui::NetworkScanner::hostsToScan(deskflow::gui::NetworkScanner::localSubnets()), port
+  );
+}
+
+void MainWindow::showFoundHosts()
+{
+  ui->btnSearchHosts->setEnabled(true);
+  ui->btnSearchHosts->setText(tr("Find"));
+
+  if (m_foundHosts.isEmpty()) {
+    QMessageBox::information(
+        this, kAppName,
+        tr("No computer running %1 was found in this network.\n\n"
+           "Start %1 on the other computer in server or two-way mode and allow it through its firewall "
+           "(port %2).")
+            .arg(kAppName, Settings::value(Settings::Core::Port).toString())
+    );
+    return;
+  }
+
+  QMenu menu(this);
+  for (auto it = m_foundHosts.cbegin(); it != m_foundHosts.cend(); ++it) {
+    const auto text = it.value().isEmpty() ? it.key() : QStringLiteral("%1  (%2)").arg(it.value(), it.key());
+    menu.addAction(text, this, [this, address = it.key()] {
+      ui->cbHostname->setCurrentText(address);
+      applyDualHost();
+    });
+  }
+  menu.exec(ui->btnSearchHosts->mapToGlobal(QPoint(0, ui->btnSearchHosts->height())));
 }
 
 void MainWindow::handleFileTransfer(const QString &args)

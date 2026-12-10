@@ -9,6 +9,7 @@
 #include "common/Settings.h"
 
 #include <QFile>
+#include <QHostAddress>
 #include <QSettings>
 
 namespace deskflow::gui {
@@ -38,16 +39,23 @@ bool writeDualClientSettings(const QString &source, const QString &target, const
   return settings.status() == QSettings::NoError;
 }
 
-std::optional<QString> dualHostFromClients(bool enabled, const QString &currentHost, const QStringList &clients)
+std::optional<QString> dualHostFromClients(
+    bool enabled, const QString &currentHost, const QStringList &clients, const QHash<QString, QString> &addresses
+)
 {
-  if (clients.isEmpty())
+  if (!enabled || clients.isEmpty() || !currentHost.isEmpty())
     return std::nullopt;
-  if (!enabled && !currentHost.isEmpty())
-    return std::nullopt;
-  const auto &candidate = clients.last();
-  if (enabled && currentHost == candidate)
-    return std::nullopt;
-  return candidate;
+
+  const auto &name = clients.last();
+  const auto address = addresses.value(name);
+  if (address.isEmpty())
+    return name;
+
+  // a dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d
+  bool isIpv4 = false;
+  const QHostAddress host(address);
+  const auto ipv4 = host.toIPv4Address(&isIpv4);
+  return isIpv4 ? QHostAddress(ipv4).toString() : address;
 }
 
 } // namespace deskflow::gui

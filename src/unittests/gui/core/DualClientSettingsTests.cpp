@@ -42,27 +42,34 @@ using deskflow::gui::dualHostFromClients;
 
 void DualClientSettingsTests::autoHostNoClients()
 {
-  QVERIFY(!dualHostFromClients(false, QString(), {}).has_value());
+  QVERIFY(!dualHostFromClients(true, QString(), {}).has_value());
 }
 
-void DualClientSettingsTests::autoHostEnablesForFirstClient()
+void DualClientSettingsTests::autoHostFillsEmptyHost()
 {
-  QCOMPARE(dualHostFromClients(false, QString(), {"PC-B"}).value(), QStringLiteral("PC-B"));
+  QCOMPARE(dualHostFromClients(true, QString(), {"PC-B"}).value(), QStringLiteral("PC-B"));
 }
 
-void DualClientSettingsTests::autoHostKeepsSameHost()
+void DualClientSettingsTests::autoHostOnlyInTwoWayMode()
 {
-  QVERIFY(!dualHostFromClients(true, "PC-B", {"PC-B"}).has_value());
+  QVERIFY(!dualHostFromClients(false, QString(), {"PC-B"}).has_value());
 }
 
-void DualClientSettingsTests::autoHostRespectsUserDisable()
+void DualClientSettingsTests::autoHostKeepsUserHost()
 {
-  QVERIFY(!dualHostFromClients(false, "PC-B", {"PC-B"}).has_value());
+  QVERIFY(!dualHostFromClients(true, "192.168.1.77", {"PC-C"}).has_value());
 }
 
-void DualClientSettingsTests::autoHostSwitchesToNewClient()
+void DualClientSettingsTests::autoHostPrefersAddress()
 {
-  QCOMPARE(dualHostFromClients(true, "PC-B", {"PC-C"}).value(), QStringLiteral("PC-C"));
+  QCOMPARE(
+      dualHostFromClients(true, QString(), {"PC-B"}, {{"PC-B", "192.168.1.50"}}).value(),
+      QStringLiteral("192.168.1.50")
+  );
+  QCOMPARE(
+      dualHostFromClients(true, QString(), {"PC-B"}, {{"PC-B", "::ffff:192.168.1.50"}}).value(),
+      QStringLiteral("192.168.1.50")
+  );
 }
 
 QTEST_MAIN(DualClientSettingsTests)

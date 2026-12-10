@@ -636,6 +636,14 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
       return;
     }
     setConnectionState(state);
+  } else if (command == "clientAddresses") {
+    QHash<QString, QString> addresses;
+    for (const auto &pair : args.split(",", Qt::SkipEmptyParts)) {
+      const auto separator = pair.lastIndexOf('=');
+      if (separator > 0)
+        addresses.insert(pair.left(separator), pair.mid(separator + 1));
+    }
+    Q_EMIT clientAddressesChanged(addresses);
   } else if (command == "connectedClients") {
     const auto clients = args.isEmpty() ? QStringList() : args.split(",");
     Q_EMIT connectedClientsChanged(clients);

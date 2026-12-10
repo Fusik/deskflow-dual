@@ -19,6 +19,7 @@
 #include "config/ServerConfig.h"
 #include "gui/core/CoreProcess.h"
 #include "gui/core/NetworkMonitor.h"
+#include "gui/core/NetworkScanner.h"
 #include "net/Fingerprint.h"
 
 #ifdef Q_OS_MACOS
@@ -160,6 +161,12 @@ private:
   void followConnectedClient(const QStringList &clients);
   void startDualClient();
   void stopDualClient();
+  void restartDualClient();
+  bool isDualModeSelected() const;
+  void showHostForMode();
+  void applyDualHost();
+  void searchHosts();
+  void showFoundHosts();
 
   /**
    * @brief generateCertificate Generate a new certificate
@@ -216,6 +223,14 @@ private:
   // Network monitoring
   NetworkMonitor *m_networkMonitor = nullptr;
   QString m_currentIpAddress;
+
+  // "Find" next to the host field
+  deskflow::gui::NetworkScanner *m_networkScanner = nullptr;
+  QMap<QString, QString> m_foundHosts; //!< address -> name (may be empty)
+
+  //! computer name -> IP address of the clients connected to this server
+  QHash<QString, QString> m_clientAddresses;
+  bool m_dualHostEdited = false; //!< the two-way host field changed and is not applied yet
 
   // Server IP strategy optimization
   QStringList m_serverStartIPs;

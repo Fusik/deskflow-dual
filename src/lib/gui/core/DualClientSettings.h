@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
@@ -19,8 +20,11 @@ QString dualClientSettingsFile();
 //! File logging is turned off so the two core processes do not write the same log file.
 bool writeDualClientSettings(const QString &source, const QString &target, const QString &remoteHost);
 
-//! Two-way mode follows the connected client: returns the host to switch to, or nothing to keep the settings.
-//! A host saved while two-way mode is off means the user turned it off, so it is left alone.
-std::optional<QString> dualHostFromClients(bool enabled, const QString &currentHost, const QStringList &clients);
+//! In two-way mode an empty "connect to" field is filled with the computer that connected to this one:
+//! its IP address when known (a name may not resolve on a public network), else its name.
+//! A host that is already set is the user's choice and is never replaced.
+std::optional<QString> dualHostFromClients(
+    bool enabled, const QString &currentHost, const QStringList &clients, const QHash<QString, QString> &addresses = {}
+);
 
 } // namespace deskflow::gui
