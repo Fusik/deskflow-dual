@@ -103,3 +103,11 @@ create_test(
   SOURCE FileSenderTests.cpp
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
 )
+
+create_test(
+  NAME FileClipboardBridgeTests
+  DEPENDS app
+  LIBS arch base io ${extra_libs}
+  SOURCE FileClipboardBridgeTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
+)

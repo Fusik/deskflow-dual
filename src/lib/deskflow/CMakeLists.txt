@@ -49,6 +49,8 @@ add_library(${lib_name} STATIC ${PLATFORM_CODE}
   IClient.h
   IClipboard.cpp
   IClipboard.h
+  filetransfer/FileClipboardBridge.cpp
+  filetransfer/FileClipboardBridge.h
   filetransfer/FileManifest.cpp
   filetransfer/FileManifest.h
   filetransfer/FileOfferRegistry.cpp
