@@ -10,6 +10,8 @@ add_executable(${target}
   CoreArgs.h
   CoreArgParser.h
   CoreArgParser.cpp
+  CrashReport.h
+  CrashReport.cpp
 )
 
 if(WIN32)
@@ -17,6 +19,8 @@ if(WIN32)
   set(EXE_DESCRIPTION "${CMAKE_PROJECT_PROPER_NAME} combined server and client application")
   set(EXE_ICON "IDI_DESKFLOW ICON DISCARDABLE \"${CMAKE_SOURCE_DIR}/src/apps/res/deskflow.ico\"")
   configure_file(${CMAKE_SOURCE_DIR}/src/apps/res/windows.rc.in ${target}.rc)
+  # symbolized call stack in CrashReport.cpp
+  target_link_libraries(${target} dbghelp)
 
   target_sources(${target} PRIVATE
     ${target}.exe.manifest

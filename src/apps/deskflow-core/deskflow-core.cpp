@@ -7,6 +7,7 @@
  */
 
 #include "CoreArgParser.h"
+#include "CrashReport.h"
 
 #include "arch/Arch.h"
 #include "base/EventQueue.h"
@@ -76,6 +77,7 @@ int main(int argc, char **argv)
 #if defined(Q_OS_WIN)
   ArchMiscWindows::setInstanceWin32(GetModuleHandle(nullptr));
 #endif
+  installCrashReport();
 
   QApplication::setApplicationName(QStringLiteral("%1 Core").arg(kAppName));
   QApplication app(argc, argv);
@@ -146,12 +148,14 @@ int main(int argc, char **argv)
       // reverse tunnel: the other computer may not accept connections (no admin rights, VPN),
       // so its server is also offered through a connection this side accepts, and ours the same way
       const auto serverPort = static_cast<quint16>(Settings::value(Settings::Core::Port).toInt());
+      // resolved once, before the core thread uses Settings; the agent only reads the file
+      const auto settingsFile = Settings::settingsFile();
       auto *relay = new DualTunnelRelay(&app); // NOSONAR - Qt managed
       relay->listen(dualTunnelAgentPort(serverPort), dualTunnelLocalPort(serverPort));
       auto *agent = new DualTunnelAgent( // NOSONAR - Qt managed
-          [] {
+          [settingsFile] {
             // read fresh: the GUI changes the other computer without restarting the server
-            return QSettings(Settings::settingsFile(), QSettings::IniFormat)
+            return QSettings(settingsFile, QSettings::IniFormat)
                 .value(Settings::Dual::RemoteHost)
                 .toString()
                 .trimmed();

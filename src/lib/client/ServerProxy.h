@@ -82,13 +82,15 @@ protected:
     return m_stream;
   }
 
+  //! the server is alive: also called for file data, which can delay keep-alive messages behind it
+  void resetKeepAliveAlarm();
+
 private:
   // if compressing mouse motion then send the last motion now
   void flushCompressedMouse();
 
   void sendInfo(const ClientInfo &);
 
-  void resetKeepAliveAlarm();
   void setKeepAliveRate(double);
 
   // modifier key translation
