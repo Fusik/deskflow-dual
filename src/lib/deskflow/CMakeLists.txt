@@ -59,6 +59,8 @@ add_library(${lib_name} STATIC ${PLATFORM_CODE}
   filetransfer/FileReceiver.h
   filetransfer/FileSender.cpp
   filetransfer/FileSender.h
+  filetransfer/FileTransferEndpoint.cpp
+  filetransfer/FileTransferEndpoint.h
   filetransfer/FileTransferTypes.h
   IComputer.h
   IKeyState.cpp

@@ -1095,6 +1095,22 @@ extern const char *const kMsgDFileTransfer;
  */
 extern const char *const kMsgDDragInfo;
 
+/**
+ * @brief File copy: request the files of a clipboard manifest
+ *
+ * **Format**: `"DFRQ%s"` - manifest id
+ * **Direction**: receiver -> owner of the clipboard (both ways)
+ */
+extern const char *const kMsgDFileRequest;
+
+/**
+ * @brief File copy: one piece of an offer
+ *
+ * **Format**: `"DFCH%1i%s"` - type (1 file start "<size> <path>", 2 data, 3 end, 4 error text), payload
+ * **Direction**: owner -> receiver (both ways)
+ */
+extern const char *const kMsgDFileChunk;
+
 /** @} */ // end of protocol_files group
 
 /**

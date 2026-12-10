@@ -2448,7 +2448,9 @@ void FileTransferEndpoint::restartTimeout()
   stopTimeout();
   m_timer = m_events->newOneShotTimer(kReceiveTimeoutSeconds, nullptr);
   m_events->addHandler(EventTypes::Timer, m_timer, [this](const auto &) {
-    m_timer = nullptr; // one shot timers are deleted by the queue after firing - see EventQueue::newOneShotTimer
+    // the queue does not delete a fired one-shot timer, and this handler must not remove itself while running
+    m_staleTimer = m_timer;
+    m_timer = nullptr;
     if (isReceiving()) {
       m_receiver->abort("timed out");
       finishReceive();
