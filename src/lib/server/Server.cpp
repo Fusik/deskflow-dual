@@ -1331,13 +1331,22 @@ void Server::handleClientCloseTimeout(BaseClientProxy *client)
 
 void Server::requestReturnToPrimary()
 {
-  auto *info = new SwitchToComputerInfo(m_primaryClient->getName());
+  // EventData overload: the queue deletes it with delete (the void* overload would free() it)
+  EventData *info = new SwitchToComputerInfo(m_primaryClient->getName());
   m_events->addEvent(Event(EventTypes::ServerSwitchToComputer, m_inputFilter, info));
 }
 
 void Server::handleSwitchToComputerEvent(const Event &event)
 {
-  const auto *info = static_cast<SwitchToComputerInfo *>(event.getData());
+  // hotkeys send the info as plain data, the two-way return request as an EventData object;
+  // reading only getData() gave a null pointer for the latter and crashed the server
+  const auto *info = event.getDataObject() != nullptr
+                         ? static_cast<const SwitchToComputerInfo *>(event.getDataObject())
+                         : static_cast<const SwitchToComputerInfo *>(event.getData());
+  if (info == nullptr) {
+    LOG_WARN("switch to computer request without a computer name");
+    return;
+  }
 
   ClientList::const_iterator index = m_clients.find(info->m_computer);
   if (index == m_clients.end()) {
