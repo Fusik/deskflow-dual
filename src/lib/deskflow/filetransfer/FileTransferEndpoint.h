@@ -55,6 +55,8 @@ private:
   void finishReceive();
   void restartTimeout();
   void stopTimeout();
+  void schedulePacedSend();
+  void deleteTimer(EventQueueTimer *&timer);
 
   IEventQueue *m_events;
   deskflow::IStream *m_stream;
@@ -65,11 +67,15 @@ private:
   std::filesystem::path m_incoming = incomingRoot();
   std::unique_ptr<FileSender> m_sender;
   std::unique_ptr<FileReceiver> m_receiver;
-  CompletedFn m_onCompleted;
+  std::vector<CompletedFn> m_onCompleted; //!< one per clipboard waiting for this download
   std::string m_lastCompletedId;                 //!< same offer again: reuse instead of downloading
   std::vector<std::string> m_lastCompletedPaths;
   EventQueueTimer *m_timer = nullptr;
   EventQueueTimer *m_staleTimer = nullptr; //!< fired one-shot timer, deleted outside its own handler
+  //! next chunk is sent from a 0 s timer: timers run only when the event queue is empty,
+  //! so keep-alive timers are not starved by a stream of flush events
+  EventQueueTimer *m_paceTimer = nullptr;
+  EventQueueTimer *m_stalePaceTimer = nullptr;
 };
 
 } // namespace deskflow::filetransfer

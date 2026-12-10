@@ -35,6 +35,8 @@ FileTransferEndpoint::FileTransferEndpoint(
 FileTransferEndpoint::~FileTransferEndpoint()
 {
   stopTimeout();
+  deleteTimer(m_paceTimer);
+  deleteTimer(m_stalePaceTimer);
   if (m_events && m_stream)
     m_events->removeHandler(EventTypes::StreamOutputFlushed, m_stream->getEventTarget());
   if (m_receiver)
@@ -58,7 +60,8 @@ void FileTransferEndpoint::startReceive(const FileManifest &manifest, CompletedF
 {
   if (isReceiving() && m_receiver->manifest().id == manifest.id) {
     LOG_DEBUG("file transfer: offer %s already downloading", manifest.id.c_str());
-    m_onCompleted = std::move(onCompleted);
+    if (onCompleted)
+      m_onCompleted.push_back(std::move(onCompleted));
     return;
   }
 
@@ -94,7 +97,9 @@ void FileTransferEndpoint::startReceive(const FileManifest &manifest, CompletedF
     m_receiver.reset();
     return;
   }
-  m_onCompleted = std::move(onCompleted);
+  m_onCompleted.clear();
+  if (onCompleted)
+    m_onCompleted.push_back(std::move(onCompleted));
   notify(QStringLiteral("started"), manifest);
   restartTimeout();
   m_sendRequest(manifest.id);
@@ -115,8 +120,36 @@ void FileTransferEndpoint::onRequest(const std::string &id)
 
 void FileTransferEndpoint::onFlushed()
 {
-  if (m_sender && !m_sender->done())
+  if (!m_sender || m_sender->done())
+    return;
+  if (!m_events) {
     m_sender->sendNext();
+    return;
+  }
+  schedulePacedSend();
+}
+
+void FileTransferEndpoint::schedulePacedSend()
+{
+  if (m_paceTimer)
+    return;
+  deleteTimer(m_stalePaceTimer);
+  m_paceTimer = m_events->newOneShotTimer(0.0, nullptr);
+  m_events->addHandler(EventTypes::Timer, m_paceTimer, [this](const auto &) {
+    m_stalePaceTimer = m_paceTimer;
+    m_paceTimer = nullptr;
+    if (m_sender && !m_sender->done())
+      m_sender->sendNext();
+  });
+}
+
+void FileTransferEndpoint::deleteTimer(EventQueueTimer *&timer)
+{
+  if (m_events && timer) {
+    m_events->removeHandler(EventTypes::Timer, timer);
+    m_events->deleteTimer(timer);
+  }
+  timer = nullptr;
 }
 
 void FileTransferEndpoint::onChunk(ChunkType type, std::string_view payload)
@@ -141,8 +174,8 @@ void FileTransferEndpoint::finishReceive()
     notify(QStringLiteral("done"), receiver->manifest());
     m_lastCompletedId = receiver->manifest().id;
     m_lastCompletedPaths = receiver->topLevelPaths();
-    if (onCompleted)
-      onCompleted(m_lastCompletedPaths);
+    for (const auto &callback : onCompleted)
+      callback(m_lastCompletedPaths);
   } else {
     notify(QStringLiteral("failed"), receiver->manifest(), QString::fromStdString(receiver->error()));
   }
@@ -167,15 +200,8 @@ void FileTransferEndpoint::restartTimeout()
 
 void FileTransferEndpoint::stopTimeout()
 {
-  if (!m_events)
-    return;
-  for (auto **timer : {&m_timer, &m_staleTimer}) {
-    if (*timer) {
-      m_events->removeHandler(EventTypes::Timer, *timer);
-      m_events->deleteTimer(*timer);
-      *timer = nullptr;
-    }
-  }
+  deleteTimer(m_timer);
+  deleteTimer(m_staleTimer);
 }
 
 } // namespace deskflow::filetransfer

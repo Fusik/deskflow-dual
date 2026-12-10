@@ -142,4 +142,26 @@ void FileTransferEndpointTests::sameManifestDownloadsOnce()
   QCOMPARE(pair.notes.size(), notesAfterFirst); // no "started"/"done" notification for the repeat
 }
 
+void FileTransferEndpointTests::duplicateWhileReceivingCompletesBoth()
+{
+  // the server sends the same clipboard twice (clipboard and selection) before the download finishes
+  QTemporaryDir src;
+  QTemporaryDir dst;
+  const fs::path file = fs::path(src.path().toStdWString()) / "big.bin";
+  std::ofstream(file, std::ios::binary) << std::string(kFileChunkBytes * 3, 'z');
+  Pair pair(dst.path().toStdWString());
+  const auto manifest = pair.senderRegistry.createOffer({pathToUtf8(file)});
+
+  int first = 0;
+  int second = 0;
+  pair.receiver->startReceive(manifest, [&](const auto &) { ++first; });
+  QVERIFY(pair.receiver->isReceiving());
+  pair.receiver->startReceive(manifest, [&](const auto &) { ++second; });
+  pair.pump();
+
+  QCOMPARE(first, 1);
+  QCOMPARE(second, 1);
+  QVERIFY(pair.notes.last().startsWith("done|"));
+}
+
 QTEST_MAIN(FileTransferEndpointTests)

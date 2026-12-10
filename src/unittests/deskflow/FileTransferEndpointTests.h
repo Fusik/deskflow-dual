@@ -18,6 +18,7 @@ private Q_SLOTS:
   void unknownOfferFails();
   void newManifestReplacesOld();
   void sameManifestDownloadsOnce();
+  void duplicateWhileReceivingCompletesBoth();
 
 private:
   Log m_log;
