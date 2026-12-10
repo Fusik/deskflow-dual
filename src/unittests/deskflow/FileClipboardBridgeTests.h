@@ -19,6 +19,7 @@ private Q_SLOTS:
   void fromWireSplitsManifest();
   void fromWireWithoutFiles();
   void setLocalFilesJoinsPaths();
+  void sameFilesAreRecognised();
 
 private:
   Log m_log;

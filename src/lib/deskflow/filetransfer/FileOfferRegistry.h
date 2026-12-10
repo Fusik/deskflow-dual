@@ -11,6 +11,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,9 @@ struct Offer
 };
 
 std::string randomOfferId();
+
+//! Entries and total size of a local selection, without an id; nothing if it is too large or unreadable
+std::optional<FileManifest> describeFiles(const std::vector<std::string> &localPaths);
 
 class FileOfferRegistry
 {

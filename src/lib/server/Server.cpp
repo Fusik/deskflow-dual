@@ -1496,6 +1496,15 @@ void Server::sendClipboardTo(BaseClientProxy *dst, ClipboardID id)
 
   Clipboard local;
   const auto manifest = deskflow::filetransfer::fromWire(info.m_clipboard, local);
+  if (manifest) {
+    // the same files are already in this clipboard (copied here, or received before): keep them
+    Clipboard current;
+    m_primaryClient->getClipboard(id, &current);
+    if (deskflow::filetransfer::hasSameFiles(current, *manifest)) {
+      LOG_INFO("file transfer: clipboard already has these files, not copying again");
+      return;
+    }
+  }
   dst->setClipboard(id, &local);
   if (!manifest) {
     return;

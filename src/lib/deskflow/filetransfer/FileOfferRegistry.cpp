@@ -74,6 +74,16 @@ bool walk(Offer &offer, const fs::path &top)
 
 } // namespace
 
+std::optional<FileManifest> describeFiles(const std::vector<std::string> &localPaths)
+{
+  Offer offer;
+  for (const auto &path : localPaths) {
+    if (!walk(offer, pathFromUtf8(path)))
+      return std::nullopt;
+  }
+  return offer.manifest;
+}
+
 const FileManifest &FileOfferRegistry::createOffer(const std::vector<std::string> &localPaths)
 {
   Offer offer;

@@ -104,6 +104,32 @@ std::optional<FileManifest> fromWire(const IClipboard &wire, IClipboard &local)
   return manifest;
 }
 
+bool hasSameFiles(const IClipboard &local, const FileManifest &manifest)
+{
+  if (manifest.tooLarge || manifest.entries.empty())
+    return false;
+
+  std::optional<std::string> files;
+  if (local.open(local.getTime())) {
+    if (local.has(Format::Files))
+      files = local.get(Format::Files);
+    local.close();
+  }
+  if (!files)
+    return false;
+
+  const auto current = describeFiles(splitPaths(*files));
+  if (!current || current->totalSize != manifest.totalSize || current->entries.size() != manifest.entries.size())
+    return false;
+
+  auto byPath = [](const FileEntry &a, const FileEntry &b) { return a.relPath < b.relPath; };
+  auto mine = current->entries;
+  auto theirs = manifest.entries;
+  std::sort(mine.begin(), mine.end(), byPath);
+  std::sort(theirs.begin(), theirs.end(), byPath);
+  return mine == theirs;
+}
+
 void setLocalFiles(IClipboard &local, const std::vector<std::string> &paths)
 {
   std::string joined;

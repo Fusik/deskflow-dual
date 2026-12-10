@@ -26,4 +26,8 @@ void setLocalFiles(IClipboard &local, const std::vector<std::string> &paths);
 
 bool isIncomingPath(const std::string &utf8Path);
 
+//! True when the local clipboard already holds files with the same names and sizes as the offer,
+//! e.g. the user copied them here before or they were received earlier: nothing to download
+bool hasSameFiles(const IClipboard &local, const FileManifest &manifest);
+
 } // namespace deskflow::filetransfer

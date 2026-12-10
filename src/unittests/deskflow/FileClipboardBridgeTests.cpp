@@ -7,9 +7,11 @@
 
 #include "deskflow/Clipboard.h"
 #include "deskflow/filetransfer/FileClipboardBridge.h"
+#include "deskflow/filetransfer/FileOfferRegistry.h"
 
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <fstream>
 
 using namespace deskflow::filetransfer;
@@ -113,6 +115,33 @@ void FileClipboardBridgeTests::setLocalFilesJoinsPaths()
   Clipboard local;
   setLocalFiles(local, {"C:/a.txt", "C:/dir"});
   QCOMPARE(get(local, Format::Files), std::string("C:/a.txt\nC:/dir"));
+}
+
+void FileClipboardBridgeTests::sameFilesAreRecognised()
+{
+  QTemporaryDir tmp;
+  const fs::path dir = fs::path(tmp.path().toStdWString()) / "folder";
+  fs::create_directories(dir);
+  std::ofstream(dir / "a.txt") << "abc";
+  std::ofstream(fs::path(tmp.path().toStdWString()) / "b.bin") << "12345";
+  const std::vector<std::string> paths{pathToUtf8(dir), pathToUtf8(fs::path(tmp.path().toStdWString()) / "b.bin")};
+
+  // the other computer offers the same names and sizes under its own id and order
+  auto manifest = describeFiles(paths).value();
+  manifest.id = "0123456789abcdef0123456789abcdef";
+  std::reverse(manifest.entries.begin(), manifest.entries.end());
+
+  Clipboard local;
+  setLocalFiles(local, paths);
+  QVERIFY(hasSameFiles(local, manifest));
+
+  manifest.entries.front().size += 1;
+  manifest.totalSize += 1;
+  QVERIFY(!hasSameFiles(local, manifest));
+
+  Clipboard text;
+  fill(text, {{Format::Text, "hello"}});
+  QVERIFY(!hasSameFiles(text, manifest));
 }
 
 QTEST_MAIN(FileClipboardBridgeTests)

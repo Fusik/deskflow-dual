@@ -258,6 +258,19 @@ void Client::setClipboard(ClipboardID id, const IClipboard *clipboard)
 {
   Clipboard local;
   const auto manifest = deskflow::filetransfer::fromWire(*clipboard, local);
+
+  // the same files are already in this clipboard (copied here, or received before): keep them
+  if (manifest) {
+    Clipboard current;
+    m_computer->getClipboard(id, &current);
+    if (deskflow::filetransfer::hasSameFiles(current, *manifest)) {
+      LOG_INFO("file transfer: clipboard already has these files, not copying again");
+      m_ownClipboard[id] = false;
+      m_sentClipboard[id] = false;
+      return;
+    }
+  }
+
   m_computer->setClipboard(id, &local);
   m_ownClipboard[id] = false;
   m_sentClipboard[id] = false;
