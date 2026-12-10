@@ -23,5 +23,9 @@ struct CoreArgs
   inline static const auto ipcNameOption =
       QCommandLineOption("ipc-name", "name of the local ipc server used to talk to the gui", "name");
 
-  inline static const auto options = {helpOption, versionOption, multiInstanceOption, configOption, ipcNameOption};
+  inline static const auto dualOption =
+      QCommandLineOption("dual", "two-way mode: coordinate with the other role running on this computer");
+
+  inline static const auto options = {helpOption,    versionOption, multiInstanceOption, configOption,
+                                      ipcNameOption, dualOption};
 };

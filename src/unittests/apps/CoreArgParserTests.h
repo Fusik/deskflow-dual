@@ -13,4 +13,5 @@ class CoreArgParserTests : public QObject
 private Q_SLOTS:
   void ipcNameDefault();
   void ipcNameOverride();
+  void dualModeFlag();
 };

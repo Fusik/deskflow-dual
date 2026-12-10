@@ -35,6 +35,7 @@ public:
   bool clientMode() const;
   bool singleInstanceOnly() const;
   QString ipcName() const;
+  bool dualMode() const;
 
 private:
   [[noreturn]] void showHelpText() const;

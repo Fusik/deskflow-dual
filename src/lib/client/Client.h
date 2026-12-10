@@ -17,6 +17,7 @@
 #include "net/NetworkAddress.h"
 
 #include <climits>
+#include <functional>
 #include <string>
 
 class Event;
@@ -86,6 +87,12 @@ public:
   };
 
 public:
+  //! Called on the client thread each time the server moves the cursor onto this computer
+  void setEnterCallback(std::function<void()> callback)
+  {
+    m_enterCallback = std::move(callback);
+  }
+
   /*!
   This client will attempt to connect to the server using \p name
   as its name and \p address as the server's address and \p factory
@@ -244,4 +251,5 @@ private:
   int32_t m_relativeRestoreY = 0;
   size_t m_maximumClipboardSize = INT_MAX;
   size_t m_resolvedAddressesCount = 0;
+  std::function<void()> m_enterCallback;
 };

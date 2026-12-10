@@ -20,4 +20,10 @@ void CoreArgParserTests::ipcNameOverride()
   QCOMPARE(parser.ipcName(), QStringLiteral("deskflow-core-client"));
 }
 
+void CoreArgParserTests::dualModeFlag()
+{
+  QVERIFY(!CoreArgParser({"deskflow-core", "server"}).dualMode());
+  QVERIFY(CoreArgParser({"deskflow-core", "server", "--dual"}).dualMode());
+}
+
 QTEST_MAIN(CoreArgParserTests)

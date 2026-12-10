@@ -176,6 +176,9 @@ public:
     m_clientListener = p;
   }
 
+  //! Thread safe: asks the server to bring the cursor back to the primary computer
+  void requestReturnToPrimary();
+
   //@}
   //! @name accessors
   //@{

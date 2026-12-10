@@ -16,6 +16,7 @@
 #include "deskflow/ClientApp.h"
 #include "deskflow/ServerApp.h"
 #include "deskflow/ipc/CoreIpcServer.h"
+#include "deskflow/ipc/DualRoleLink.h"
 
 #if defined(Q_OS_WIN)
 #include "arch/win32/ArchMiscWindows.h"
@@ -126,6 +127,24 @@ int main(int argc, char **argv)
       ipcServer, &deskflow::core::ipc::IpcServer::stopProcessRequested, coreApp, &App::quit, Qt::DirectConnection
   );
   ipcServer->listen();
+
+  if (parser.dualMode()) {
+    using namespace deskflow::core::ipc;
+    if (parser.serverMode()) {
+      auto *link = new DualRoleLinkServer(dualRoleLinkName(), &app); // NOSONAR - Qt managed
+      auto *serverApp = static_cast<ServerApp *>(coreApp);
+      QObject::connect(link, &DualRoleLinkServer::enterReceived, &app, [serverApp] {
+        serverApp->requestReturnToPrimary();
+      });
+      link->listen();
+    } else if (parser.clientMode()) {
+      auto *link = new DualRoleLinkClient(dualRoleLinkName(), &app); // NOSONAR - Qt managed
+      static_cast<ClientApp *>(coreApp)->setEnterCallback([link] {
+        QMetaObject::invokeMethod(link, &DualRoleLinkClient::sendEnter, Qt::QueuedConnection);
+      });
+      link->start();
+    }
+  }
 
   QThread coreThread;
   QObject::connect(&coreThread, &QThread::finished, &app, &QApplication::quit);

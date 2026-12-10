@@ -13,6 +13,8 @@
 
 #include <QList>
 
+#include <functional>
+
 namespace deskflow {
 class Computer;
 class ClientArgs;
@@ -68,6 +70,10 @@ public:
   {
     return m_client;
   }
+  void setEnterCallback(std::function<void()> callback)
+  {
+    m_enterCallback = std::move(callback);
+  }
 
   //
   // Static functions
@@ -91,6 +97,7 @@ private:
 
   bool m_suspended = false;
   Client *m_client = nullptr;
+  std::function<void()> m_enterCallback;
   deskflow::Computer *m_clientComputer = nullptr;
   QList<NetworkAddress> m_serverAddresses;
   size_t m_currentServerIndex = 0;
