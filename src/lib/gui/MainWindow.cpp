@@ -1501,8 +1501,15 @@ void MainWindow::applyDualArgs()
 
 void MainWindow::startDualClient()
 {
+  if (!isDualEnabled() || !m_coreProcess.isStarted())
+    return;
+  // still stopping, e.g. the server was restarted: start it once it has stopped
+  if (m_dualClientProcess.processState() == ProcessState::Stopping) {
+    m_dualRestartPending = true;
+    return;
+  }
   // only from Stopped: starting again while Starting/RetryPending would leave the earlier process running
-  if (!isDualEnabled() || !m_coreProcess.isStarted() || m_dualClientProcess.processState() != ProcessState::Stopped)
+  if (m_dualClientProcess.processState() != ProcessState::Stopped)
     return;
 
   const auto target = deskflow::gui::dualClientSettingsFile();
@@ -1595,7 +1602,9 @@ void MainWindow::showFoundHosts()
         this, kAppName,
         tr("No computer running %1 was found in this network.\n\n"
            "Start %1 on the other computer in server or two-way mode and allow it through its firewall "
-           "(port %2).")
+           "(port %2).\n\n"
+           "A computer that cannot accept connections (VPN, no administrator rights) is never found here, "
+           "but two-way mode still works with it: enter its address and let it connect to this computer.")
             .arg(kAppName, Settings::value(Settings::Core::Port).toString())
     );
     return;
