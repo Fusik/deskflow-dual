@@ -61,6 +61,12 @@
 
 using namespace deskflow::gui;
 
+namespace {
+// visible name of this modified build, so it is not mistaken for the official Deskflow;
+// settings, folders and IPC names keep kAppName
+const auto kEditionName = QStringLiteral("deskflow_WF-edit");
+} // namespace
+
 MainWindow::MainWindow()
     : ui{std::make_unique<Ui::MainWindow>()},
       m_coreProcess(m_serverConfig),
@@ -767,15 +773,16 @@ void MainWindow::setupTrayIcon()
   m_trayIcon->setContextMenu(trayMenu);
 
   setTrayIcon();
+  m_trayIcon->setToolTip(kEditionName);
   m_trayIcon->show();
 }
 
 void MainWindow::applyConfig()
 {
   if (Settings::value(Settings::Gui::ShowVersionInTitle).toBool()) {
-    setWindowTitle(QStringLiteral("%1 - %2").arg(kAppName, kDisplayVersion));
+    setWindowTitle(QStringLiteral("%1 - %2").arg(kEditionName, kDisplayVersion));
   } else {
-    setWindowTitle(kAppName);
+    setWindowTitle(kEditionName);
   }
 
   const auto host = Settings::value(Settings::Client::RemoteHost).toString();
@@ -1631,5 +1638,5 @@ void MainWindow::handleFileTransfer(const QString &args)
   } else {
     return;
   }
-  m_trayIcon->showMessage(kAppName, message, icon, 4000);
+  m_trayIcon->showMessage(kEditionName, message, icon, 4000);
 }
