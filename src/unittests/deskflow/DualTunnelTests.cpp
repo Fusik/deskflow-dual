@@ -9,6 +9,7 @@
 
 #include <QSignalSpy>
 #include <QTcpServer>
+#include <QHostAddress>
 #include <QTcpSocket>
 
 using namespace deskflow::core::ipc;
@@ -39,6 +40,12 @@ quint16 freePort()
   return probe.serverPort();
 }
 } // namespace
+
+void DualTunnelTests::init()
+{
+  // the agents in these tests connect from this computer
+  setDualTunnelAllowedPeers({"127.0.0.1"});
+}
 
 void DualTunnelTests::portsFollowServerPort()
 {
@@ -111,6 +118,34 @@ void DualTunnelTests::strangerOnAgentPortIsDropped()
 
   QVERIFY(closed.wait(5000));
   QCOMPARE(relay.idleAgents(), 0);
+}
+
+void DualTunnelTests::unknownComputerIsRefused()
+{
+  setDualTunnelAllowedPeers({"192.0.2.9"});
+  DualTunnelRelay relay;
+  QVERIFY(relay.listen(0, 0));
+  QSignalSpy ready(&relay, &DualTunnelRelay::agentReady);
+
+  QTcpSocket stranger;
+  QSignalSpy closed(&stranger, &QTcpSocket::disconnected);
+  stranger.connectToHost(QHostAddress::LocalHost, relay.agentPort());
+  QVERIFY(stranger.waitForConnected(5000));
+  stranger.write("DFTUNNEL1\n");
+
+  QVERIFY(closed.wait(5000));
+  QCOMPARE(ready.size(), 0);
+  QCOMPARE(relay.idleAgents(), 0);
+}
+
+void DualTunnelTests::allowListAcceptsMappedAddress()
+{
+  setDualTunnelAllowedPeers({"::ffff:192.168.1.82"});
+  QVERIFY(isDualTunnelPeerAllowed(QHostAddress("192.168.1.82")));
+  QVERIFY(isDualTunnelPeerAllowed(QHostAddress("::ffff:192.168.1.82")));
+  QVERIFY(!isDualTunnelPeerAllowed(QHostAddress("192.168.1.83")));
+  setDualTunnelAllowedPeers({});
+  QVERIFY(!isDualTunnelPeerAllowed(QHostAddress("192.168.1.82")));
 }
 
 QTEST_MAIN(DualTunnelTests)

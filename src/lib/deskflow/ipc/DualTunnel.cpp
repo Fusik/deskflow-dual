@@ -11,6 +11,9 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 
+#include <mutex>
+#include <set>
+
 namespace deskflow::core::ipc {
 
 namespace {
@@ -24,6 +27,17 @@ constexpr int kHelloTimeoutMs = 5000;
 // a waiting connection is replaced after this long: a dead one (VPN reconnect, sleep) is not noticed
 // by TCP for hours
 constexpr int kIdleRefreshMs = 60000;
+
+std::mutex s_allowedMutex;
+std::set<quint32> s_allowedPeers;
+
+//! IPv4 value of an address, also when written as ::ffff:a.b.c.d; 0 when it is not IPv4
+quint32 ipv4Of(const QHostAddress &address)
+{
+  bool ok = false;
+  const auto value = address.toIPv4Address(&ok);
+  return ok ? value : 0;
+}
 
 void keepAlive(QTcpSocket *socket)
 {
@@ -40,6 +54,24 @@ quint16 dualTunnelAgentPort(quint16 serverPort)
 quint16 dualTunnelLocalPort(quint16 serverPort)
 {
   return static_cast<quint16>(serverPort + 2);
+}
+
+void setDualTunnelAllowedPeers(const std::vector<std::string> &addresses)
+{
+  std::set<quint32> allowed;
+  for (const auto &address : addresses) {
+    if (const auto ip = ipv4Of(QHostAddress(QString::fromStdString(address))))
+      allowed.insert(ip);
+  }
+  std::scoped_lock lock{s_allowedMutex};
+  s_allowedPeers = std::move(allowed);
+}
+
+bool isDualTunnelPeerAllowed(const QHostAddress &address)
+{
+  const auto ip = ipv4Of(address);
+  std::scoped_lock lock{s_allowedMutex};
+  return ip != 0 && s_allowedPeers.contains(ip);
 }
 
 void pipeSockets(QTcpSocket *first, QTcpSocket *second)
@@ -121,6 +153,13 @@ int DualTunnelRelay::idleAgents() const
 void DualTunnelRelay::onAgentConnection()
 {
   while (auto *socket = m_agentServer->nextPendingConnection()) {
+    if (!isDualTunnelPeerAllowed(socket->peerAddress())) {
+      // not a computer connected to this server: it could offer its own server to our two-way client
+      LOG_DEBUG("two-way tunnel: refused %s, not a connected computer", qPrintable(socket->peerAddress().toString()));
+      socket->abort();
+      socket->deleteLater();
+      continue;
+    }
     socket->setParent(this);
     keepAlive(socket);
 

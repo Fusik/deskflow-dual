@@ -21,6 +21,7 @@
 #include "io/StreamFilter.h"
 #include "net/IDataSocket.h"
 #include "deskflow/ipc/CoreIpc.h"
+#include "deskflow/ipc/DualTunnel.h"
 #include "net/TCPSocket.h"
 #include "deskflow/filetransfer/FileClipboardBridge.h"
 #include "server/ClientListener.h"
@@ -324,15 +325,19 @@ void Server::sendConnectedClientsIpc() const
 
   // addresses first, so the GUI knows them when it gets the new client list
   QStringList addressList;
+  std::vector<std::string> tunnelPeers;
   for (const auto &[name, client] : m_clients) {
     if (name == primaryName)
       continue;
     const auto *proxy = dynamic_cast<const ClientProxy *>(client);
     const auto *filter = proxy ? dynamic_cast<const StreamFilter *>(proxy->getStream()) : nullptr;
     const auto *socket = filter ? dynamic_cast<const IDataSocket *>(filter->getStream()) : nullptr;
-    if (const auto address = socket ? socket->getPeerAddress() : std::string(); !address.empty())
+    if (const auto address = socket ? socket->getPeerAddress() : std::string(); !address.empty()) {
       addressList.append(QStringLiteral("%1=%2").arg(QString::fromStdString(name), QString::fromStdString(address)));
+      tunnelPeers.push_back(address);
+    }
   }
+  deskflow::core::ipc::setDualTunnelAllowedPeers(tunnelPeers);
   LOG_DEBUG("client addresses: %s", addressList.join(",").toStdString().c_str());
   ipcSendToClient("clientAddresses", addressList.join(","));
 

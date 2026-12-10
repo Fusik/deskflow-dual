@@ -11,7 +11,10 @@
 #include <QTimer>
 
 #include <functional>
+#include <string>
+#include <vector>
 
+class QHostAddress;
 class QTcpServer;
 class QTcpSocket;
 
@@ -32,6 +35,12 @@ namespace deskflow::core::ipc {
 quint16 dualTunnelAgentPort(quint16 serverPort);
 //! loopback port the local two-way client connects to
 quint16 dualTunnelLocalPort(quint16 serverPort);
+
+//! Addresses the relay accepts agents from: the computers connected to this server as clients.
+//! The other computer's two-way client connects directly, so its address is known; anyone else on
+//! the network is refused. Thread safe (the server updates it, the relay reads it).
+void setDualTunnelAllowedPeers(const std::vector<std::string> &addresses);
+bool isDualTunnelPeerAllowed(const QHostAddress &address);
 
 //! Copies bytes both ways until one side closes; both sockets are deleted afterwards
 void pipeSockets(QTcpSocket *first, QTcpSocket *second);

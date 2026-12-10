@@ -13,11 +13,14 @@ class DualTunnelTests : public QObject
 {
   Q_OBJECT
 private Q_SLOTS:
+  void init();
   void portsFollowServerPort();
   void clientReachesServerThroughTunnel();
   void localConnectionClosedWithoutAgent();
   void agentRetriesUntilRelayListens();
   void strangerOnAgentPortIsDropped();
+  void unknownComputerIsRefused();
+  void allowListAcceptsMappedAddress();
 
 private:
   Log m_log;
