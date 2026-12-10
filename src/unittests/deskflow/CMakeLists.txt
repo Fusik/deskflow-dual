@@ -79,3 +79,11 @@ create_test(
   SOURCE FileManifestTests.cpp
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
 )
+
+create_test(
+  NAME FileOfferRegistryTests
+  DEPENDS app
+  LIBS arch base io ${extra_libs}
+  SOURCE FileOfferRegistryTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
+)

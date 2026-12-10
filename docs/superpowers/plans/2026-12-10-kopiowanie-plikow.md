@@ -255,6 +255,13 @@ inline std::string pathToUtf8(const std::filesystem::path &path)
   return std::string(u8.begin(), u8.end());
 }
 
+//! UTF-8 path with '/' separators
+inline std::string genericUtf8(const std::filesystem::path &path)
+{
+  const auto u8 = path.generic_u8string();
+  return std::string(u8.begin(), u8.end());
+}
+
 inline std::filesystem::path incomingRoot()
 {
   return std::filesystem::temp_directory_path() / "Deskflow" / "incoming";
@@ -775,7 +782,7 @@ bool walk(Offer &offer, const fs::path &top)
       return false;
     for (auto it = fs::recursive_directory_iterator(top, fs::directory_options::skip_permission_denied, ec);
          !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-      const auto rel = name + "/" + pathToUtf8(fs::relative(it->path(), top).generic_path());
+      const auto rel = name + "/" + genericUtf8(fs::relative(it->path(), top));
       if (it->is_directory(ec)) {
         if (!addEntry(offer, {rel, 0, true}, {}))
           return false;
@@ -1746,7 +1753,7 @@ std::vector<std::string> splitPaths(const std::string &text)
 
 std::string lowerGeneric(const std::filesystem::path &path)
 {
-  auto text = pathToUtf8(path.lexically_normal().generic_path());
+  auto text = genericUtf8(path.lexically_normal());
   std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return std::tolower(c); });
   return text;
 }

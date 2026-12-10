@@ -37,6 +37,13 @@ inline std::string pathToUtf8(const std::filesystem::path &path)
   return std::string(u8.begin(), u8.end());
 }
 
+//! UTF-8 path with '/' separators
+inline std::string genericUtf8(const std::filesystem::path &path)
+{
+  const auto u8 = path.generic_u8string();
+  return std::string(u8.begin(), u8.end());
+}
+
 inline std::filesystem::path incomingRoot()
 {
   return std::filesystem::temp_directory_path() / "Deskflow" / "incoming";
