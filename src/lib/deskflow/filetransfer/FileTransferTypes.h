@@ -12,7 +12,11 @@
 
 namespace deskflow::filetransfer {
 
+//! default limit; the user sets it in the preferences (fileTransfer/maxMegabytes)
 inline constexpr uint64_t kMaxFileTransferBytes = 100ull * 1024 * 1024;
+
+//! Limit for one copy from the settings, in bytes; each computer applies its own when sending and receiving
+uint64_t maxFileTransferBytes();
 inline constexpr size_t kMaxFileTransferEntries = 10000;
 inline constexpr size_t kFileChunkBytes = 64 * 1024;
 inline constexpr double kReceiveTimeoutSeconds = 15.0;

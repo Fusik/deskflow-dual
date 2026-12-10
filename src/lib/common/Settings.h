@@ -34,6 +34,12 @@ public:
   inline const static auto UserSettingFile = QStringLiteral("%1/%2.conf").arg(UserDir, kAppName);
   inline const static auto SystemSettingFile = QStringLiteral("%1/%2.conf").arg(SystemDir, kAppName);
 
+  struct FileTransfer
+  {
+    //! largest copy (all files together) this computer sends or accepts, in MB
+    inline static const auto MaxMegabytes = QStringLiteral("fileTransfer/maxMegabytes");
+  };
+
   struct Dual
   {
     inline static const auto Enabled = QStringLiteral("dual/enabled");
@@ -288,6 +294,7 @@ private:
     , Client::RecentRemoteHosts
     , Dual::Enabled
     , Dual::RemoteHost
+    , FileTransfer::MaxMegabytes
     , Client::YScrollScale
     , Client::XScrollScale
     , Core::CoreMode

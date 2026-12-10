@@ -1652,7 +1652,8 @@ void MainWindow::handleFileTransfer(const QString &args)
   } else if (state == "done") {
     message = tr("Files ready - press Ctrl+V to paste");
   } else if (state == "tooLarge") {
-    message = tr("Too large to copy: %1 MB (limit 100 MB)").arg(megabytes);
+    message = tr("Too large to copy: %1 MB (limit %2 MB, change it in Preferences)")
+                  .arg(megabytes, Settings::value(Settings::FileTransfer::MaxMegabytes).toString());
     icon = QSystemTrayIcon::Warning;
   } else if (state == "failed") {
     message = tr("Copying files failed: %1").arg(text);

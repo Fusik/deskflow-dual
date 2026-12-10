@@ -15,6 +15,7 @@ class FileTransferEndpointTests : public QObject
 private Q_SLOTS:
   void transfersBetweenEndpoints();
   void tooLargeOnlyNotifies();
+  void oversizedManifestIsRefused();
   void unknownOfferFails();
   void newManifestReplacesOld();
   void sameManifestDownloadsOnce();

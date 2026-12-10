@@ -85,7 +85,8 @@ void FileTransferEndpoint::startReceive(const FileManifest &manifest, CompletedF
   }
   stopTimeout();
 
-  if (manifest.tooLarge) {
+  // the sender sets tooLarge, but a faulty or hostile sender could claim any size: check it here too
+  if (manifest.tooLarge || manifest.totalSize > maxFileTransferBytes()) {
     notify(QStringLiteral("tooLarge"), manifest);
     return;
   }

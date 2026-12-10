@@ -5,6 +5,8 @@
 
 #include "FileOfferRegistry.h"
 
+#include "common/Settings.h"
+
 #include "base/Log.h"
 
 #include <random>
@@ -12,6 +14,12 @@
 namespace fs = std::filesystem;
 
 namespace deskflow::filetransfer {
+
+uint64_t maxFileTransferBytes()
+{
+  const auto megabytes = Settings::value(Settings::FileTransfer::MaxMegabytes).toLongLong();
+  return megabytes > 0 ? static_cast<uint64_t>(megabytes) * 1024 * 1024 : kMaxFileTransferBytes;
+}
 
 std::string randomOfferId()
 {
@@ -42,7 +50,7 @@ bool addEntry(Offer &offer, FileEntry entry, const fs::path &source)
   offer.manifest.totalSize += entry.size;
   offer.manifest.entries.push_back(std::move(entry));
   offer.sources.push_back(source);
-  return offer.manifest.totalSize <= kMaxFileTransferBytes &&
+  return offer.manifest.totalSize <= maxFileTransferBytes() &&
          offer.manifest.entries.size() <= kMaxFileTransferEntries;
 }
 

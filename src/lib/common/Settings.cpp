@@ -334,6 +334,9 @@ QVariant Settings::defaultValue(const QString &key)
   if (key == Security::Certificate)
     return QStringLiteral("%1/%2.pem").arg(Settings::tlsDir(), kAppId);
 
+  if (key == FileTransfer::MaxMegabytes)
+    return 100;
+
   if (key == Security::KeySize)
     return 2048;
 

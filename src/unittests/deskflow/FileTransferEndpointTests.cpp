@@ -78,6 +78,30 @@ void FileTransferEndpointTests::tooLargeOnlyNotifies()
   QVERIFY(pair.notes.last().startsWith("tooLarge|0|314572800|"));
 }
 
+void FileTransferEndpointTests::oversizedManifestIsRefused()
+{
+  QTemporaryDir dst;
+  Pair pair(dst.path().toStdWString());
+  bool requested = false;
+  pair.receiver = std::make_unique<FileTransferEndpoint>(
+      nullptr, nullptr, pair.receiverRegistry, [&requested](const std::string &) { requested = true; },
+      [](ChunkType, const std::string &) {}, [&pair](const QString &note) { pair.notes << note; }
+  );
+  pair.receiver->setIncomingFolder(dst.path().toStdWString());
+
+  // the sender claims the files are small enough, but they are not
+  FileManifest m;
+  m.id = "0123456789abcdef0123456789abcdef";
+  m.tooLarge = false;
+  m.totalSize = kMaxFileTransferBytes + 1;
+  m.entries.push_back({"big.bin", m.totalSize, false});
+  pair.receiver->startReceive(m, {});
+
+  QVERIFY(!requested);
+  QVERIFY(!pair.receiver->isReceiving());
+  QVERIFY(pair.notes.last().startsWith("tooLarge|"));
+}
+
 void FileTransferEndpointTests::unknownOfferFails()
 {
   QTemporaryDir dst;
