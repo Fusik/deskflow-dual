@@ -233,6 +233,7 @@ void ClientApp::handleClientDisconnected()
 Client *ClientApp::openClient(const std::string &name, const NetworkAddress &address, deskflow::Computer *computer)
 {
   auto *client = new Client(getEvents(), name, address, getSocketFactory(), computer);
+  client->setEnterCallback(m_enterCallback);
 
   try {
     getEvents()->addHandler(EventTypes::ClientConnected, client->getEventTarget(), [this](const auto &) {

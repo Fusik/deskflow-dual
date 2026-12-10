@@ -1,0 +1,17 @@
+/*
+ * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
+ */
+
+#pragma once
+
+#include <QTest>
+
+class CoreArgParserTests : public QObject
+{
+  Q_OBJECT
+private Q_SLOTS:
+  void ipcNameDefault();
+  void ipcNameOverride();
+  void dualModeFlag();
+};

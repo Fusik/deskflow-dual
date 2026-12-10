@@ -118,7 +118,7 @@ private:
   void setTrayIcon();
   void handleUnrecognisedClient(const QString &clientName);
   void handleConnectionRefused(deskflow::core::ConnectionRefusal reason);
-  void handlePeerFingerprint(const QString &fingerprint);
+  void handlePeerFingerprint(const QString &fingerprint, deskflow::gui::CoreProcess &process);
   void handleMissingKeyboardLayouts(const QString &layouts);
   void closeEvent(QCloseEvent *event) override;
   bool maybeHideToTray();
@@ -151,7 +151,13 @@ private:
    * @brief trustedFingerprintDatabase get the FingerprintDatabase for the trusted clients or trusted servers.
    * @return The path to the trusted fingerprint file
    */
-  QString trustedFingerprintDatabase() const;
+  QString trustedFingerprintDatabase(const deskflow::gui::CoreProcess &process) const;
+
+  //! Two-way mode: the server also runs a client core connected to the other computer
+  bool isDualEnabled() const;
+  void applyDualArgs();
+  void startDualClient();
+  void stopDualClient();
 
   /**
    * @brief generateCertificate Generate a new certificate
@@ -172,6 +178,7 @@ private:
   bool m_clientErrorVisible = false;
   ServerConfig m_serverConfig;
   deskflow::gui::CoreProcess m_coreProcess;
+  deskflow::gui::CoreProcess m_dualClientProcess;
   QSet<QString> m_ignoredClients;
   bool m_newClientPromptShowing = false;
   bool m_serverConfigDialogVisible = false;

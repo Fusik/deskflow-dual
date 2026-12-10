@@ -147,7 +147,7 @@ void CoreProcess::checkExistingProcess()
 {
   qInfo("checking existing core");
 
-  auto *client = new ipc::CoreIpcClient(this);
+  auto *client = new ipc::CoreIpcClient(this, m_ipcName);
   connect(client, &ipc::CoreIpcClient::connected, this, [client] {
     qInfo("existing core has matching version, leaving it running");
     client->deleteLater();
@@ -416,6 +416,7 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
   }
 
   QStringList args = {coreMode};
+  args.append(m_extraArgs);
 
   if (m_mode == Settings::CoreMode::Server) {
     const auto [hasNeededPermissions, configFilename] = persistServerConfig();
@@ -463,7 +464,7 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
             m_coreIpcClient = nullptr;
           }
 
-          m_coreIpcClient = new ipc::CoreIpcClient(this);
+          m_coreIpcClient = new ipc::CoreIpcClient(this, m_ipcName);
 
           // queued so a modal dialog opened by a handler can't block readyRead and strand later messages
           connect(

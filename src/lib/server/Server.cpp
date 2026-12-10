@@ -1310,6 +1310,12 @@ void Server::handleClientCloseTimeout(BaseClientProxy *client)
   delete client;
 }
 
+void Server::requestReturnToPrimary()
+{
+  auto *info = new SwitchToComputerInfo(m_primaryClient->getName());
+  m_events->addEvent(Event(EventTypes::ServerSwitchToComputer, m_inputFilter, info));
+}
+
 void Server::handleSwitchToComputerEvent(const Event &event)
 {
   const auto *info = static_cast<SwitchToComputerInfo *>(event.getData());
@@ -1318,6 +1324,10 @@ void Server::handleSwitchToComputerEvent(const Event &event)
   if (index == m_clients.end()) {
     LOG_VERBOSE("computer \"%s\" not active", info->m_computer.c_str());
   } else {
+    if (index->second == m_active) {
+      LOG_DEBUG("already on computer \"%s\", not switching", info->m_computer.c_str());
+      return;
+    }
     jumpToComputer(index->second);
   }
 }

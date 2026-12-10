@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "common/Constants.h"
 #include "common/Enums.h"
 #include "common/Settings.h"
 #include "gui/FileTail.h"
@@ -79,6 +80,14 @@ public:
   {
     m_mode = mode;
   }
+  void setIpcName(const QString &name)
+  {
+    m_ipcName = name;
+  }
+  void setExtraArgs(const QStringList &args)
+  {
+    m_extraArgs = args;
+  }
 
 Q_SIGNALS:
   void error(deskflow::gui::CoreProcess::Error error);
@@ -134,6 +143,8 @@ private:
   FileTail *m_daemonFileTail = nullptr;
   QProcess *m_process = nullptr;
   QString m_appPath;
+  QString m_ipcName = kCoreIpcName;
+  QStringList m_extraArgs;
 };
 
 } // namespace deskflow::gui

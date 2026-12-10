@@ -90,6 +90,7 @@ public:
   {
     return m_server;
   }
+  void requestReturnToPrimary();
 
   //
   // Static functions

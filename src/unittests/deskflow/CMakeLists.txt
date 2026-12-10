@@ -63,3 +63,11 @@ if(BUILD_X11_SUPPORT)
   )
 endif()
 
+
+create_test(
+  NAME DualRoleLinkTests
+  DEPENDS app
+  LIBS arch base io ${extra_libs}
+  SOURCE DualRoleLinkTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
+)

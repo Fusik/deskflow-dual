@@ -102,3 +102,15 @@ bool CoreArgParser::singleInstanceOnly() const
 {
   return m_singleInstance;
 }
+
+QString CoreArgParser::ipcName() const
+{
+  if (m_parser.isSet(CoreArgs::ipcNameOption))
+    return m_parser.value(CoreArgs::ipcNameOption);
+  return QString(kCoreIpcName);
+}
+
+bool CoreArgParser::dualMode() const
+{
+  return m_parser.isSet(CoreArgs::dualOption);
+}

@@ -83,6 +83,15 @@ void ServerApp::reloadSignalHandler(Arch::ThreadSignal, void *)
   events->addEvent(Event(EventTypes::ServerAppReloadConfig, events->getSystemTarget()));
 }
 
+void ServerApp::requestReturnToPrimary()
+{
+  if (auto *server = m_server) {
+    server->requestReturnToPrimary();
+  } else {
+    LOG_DEBUG("dual role link: no server yet, ignoring enter");
+  }
+}
+
 void ServerApp::reloadConfig()
 {
   LOG_DEBUG("reload configuration");

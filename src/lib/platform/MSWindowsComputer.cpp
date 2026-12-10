@@ -23,6 +23,7 @@
 #include "deskflow/DisplayException.h"
 #include "deskflow/KeyMap.h"
 #include "platform/MSWindowsClipboard.h"
+#include "platform/MSWindowsInjectMarker.h"
 #include "platform/MSWindowsDesks.h"
 #include "platform/MSWindowsEventQueueBuffer.h"
 #include "platform/MSWindowsKeyState.h"
@@ -1693,7 +1694,7 @@ void MSWindowsComputer::fakeLocalKey(KeyButton button, bool press) const
   DWORD pressFlag = press ? KEYEVENTF_EXTENDEDKEY : KEYEVENTF_KEYUP;
   input.ki.dwFlags = pressFlag;
   input.ki.time = 0;
-  input.ki.dwExtraInfo = 0;
+  input.ki.dwExtraInfo = deskflow::platform::kDeskflowInjectedMarker;
   SendInput(1, &input, sizeof(input));
 }
 

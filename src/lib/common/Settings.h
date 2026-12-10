@@ -34,6 +34,12 @@ public:
   inline const static auto UserSettingFile = QStringLiteral("%1/%2.conf").arg(UserDir, kAppName);
   inline const static auto SystemSettingFile = QStringLiteral("%1/%2.conf").arg(SystemDir, kAppName);
 
+  struct Dual
+  {
+    inline static const auto Enabled = QStringLiteral("dual/enabled");
+    inline static const auto RemoteHost = QStringLiteral("dual/remoteHost");
+  };
+
   struct Client
   {
     inline static const auto DynamicConnectionRetry = QStringLiteral("client/dynamicConnectionInterval");
@@ -280,6 +286,8 @@ private:
     , Client::LanguageSync
     , Client::RemoteHost
     , Client::RecentRemoteHosts
+    , Dual::Enabled
+    , Dual::RemoteHost
     , Client::YScrollScale
     , Client::XScrollScale
     , Core::CoreMode
@@ -355,6 +363,7 @@ private:
     , Client::InvertXScroll
     , Client::LanguageSync
     , Client::XdpClipboardRetried
+    , Dual::Enabled
     , Log::ToFile
     , Log::GuiDebug
     , Server::DefaultLockToComputerState

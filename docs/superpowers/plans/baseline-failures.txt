@@ -1,0 +1,8 @@
+Testy padające na czystym main (554230c), Windows 11 Pro 10.0.26300, MSVC 14.51, Qt 6.8.3:
+
+- ArchNetworkTests::setNoDelayOnSocket_returnsPreviousValue
+  ArchNetworkTests.cpp(473): '!ARCH->setNoDelayOnSocket(socket, true)' zwraca FALSE.
+  Gniazdo na tym systemie startuje z TCP_NODELAY już włączonym. Niezwiązane z trybem dwukierunkowym.
+
+Wynik bazowy: 29/30 testów PASS.
+Uwaga: build uruchamia testy sam; konfiguruj z -DSKIP_BUILD_TESTS=ON, testy: ctest --test-dir build/src/unittests
