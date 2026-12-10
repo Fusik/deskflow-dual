@@ -13,4 +13,9 @@ class DualClientSettingsTests : public QObject
 private Q_SLOTS:
   void copiesAndOverrides();
   void failsOnMissingSource();
+  void autoHostNoClients();
+  void autoHostEnablesForFirstClient();
+  void autoHostKeepsSameHost();
+  void autoHostRespectsUserDisable();
+  void autoHostSwitchesToNewClient();
 };

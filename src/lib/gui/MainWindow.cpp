@@ -51,6 +51,7 @@
 #include <QScreen>
 #include <QScrollBar>
 #include <QSignalBlocker>
+#include <QTimer>
 
 #include <memory>
 
@@ -1279,6 +1280,29 @@ void MainWindow::serverClientsChanged(const QStringList &clients)
   if (m_coreProcess.mode() != CoreMode::Server || !m_coreProcess.isStarted())
     return;
   m_statusBar->setServerClients(clients);
+  followConnectedClient(clients);
+}
+
+void MainWindow::followConnectedClient(const QStringList &clients)
+{
+  const auto host = deskflow::gui::dualHostFromClients(
+      Settings::value(Settings::Dual::Enabled).toBool(), Settings::value(Settings::Dual::RemoteHost).toString(), clients
+  );
+  if (!host)
+    return;
+
+  qInfo().noquote() << "two-way mode: following connected computer" << *host;
+  Settings::setValue(Settings::Dual::Enabled, true);
+  Settings::setValue(Settings::Dual::RemoteHost, *host);
+  Settings::save();
+
+  if (m_dualClientProcess.processState() == ProcessState::Stopped) {
+    startDualClient();
+    return;
+  }
+  // the client is connected to another host: restart it once it has stopped
+  stopDualClient();
+  QTimer::singleShot(1500, this, [this] { startDualClient(); });
 }
 
 void MainWindow::daemonIpcClientConnectionFailed()
@@ -1416,7 +1440,12 @@ void MainWindow::applyDualArgs()
     qWarning("two-way mode is on but inactive: it needs server mode, the other computer's address "
              "and the background service turned off");
   }
-  m_coreProcess.setExtraArgs(isDualEnabled() ? QStringList{QStringLiteral("--dual")} : QStringList{});
+  // the server always listens for the local two-way client, so two-way mode can be switched on
+  // (also automatically, when a computer connects) without restarting the server
+  const bool desktopServer =
+      m_coreProcess.mode() == CoreMode::Server &&
+      Settings::value(Settings::Core::ProcessMode).value<Settings::ProcessMode>() == Settings::ProcessMode::Desktop;
+  m_coreProcess.setExtraArgs(desktopServer ? QStringList{QStringLiteral("--dual")} : QStringList{});
 }
 
 void MainWindow::startDualClient()

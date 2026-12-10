@@ -38,4 +38,16 @@ bool writeDualClientSettings(const QString &source, const QString &target, const
   return settings.status() == QSettings::NoError;
 }
 
+std::optional<QString> dualHostFromClients(bool enabled, const QString &currentHost, const QStringList &clients)
+{
+  if (clients.isEmpty())
+    return std::nullopt;
+  if (!enabled && !currentHost.isEmpty())
+    return std::nullopt;
+  const auto &candidate = clients.last();
+  if (enabled && currentHost == candidate)
+    return std::nullopt;
+  return candidate;
+}
+
 } // namespace deskflow::gui

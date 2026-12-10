@@ -38,4 +38,31 @@ void DualClientSettingsTests::failsOnMissingSource()
   QVERIFY(!deskflow::gui::writeDualClientSettings(dir.filePath("nope.conf"), dir.filePath("dual.conf"), "pc-b"));
 }
 
+using deskflow::gui::dualHostFromClients;
+
+void DualClientSettingsTests::autoHostNoClients()
+{
+  QVERIFY(!dualHostFromClients(false, QString(), {}).has_value());
+}
+
+void DualClientSettingsTests::autoHostEnablesForFirstClient()
+{
+  QCOMPARE(dualHostFromClients(false, QString(), {"PC-B"}).value(), QStringLiteral("PC-B"));
+}
+
+void DualClientSettingsTests::autoHostKeepsSameHost()
+{
+  QVERIFY(!dualHostFromClients(true, "PC-B", {"PC-B"}).has_value());
+}
+
+void DualClientSettingsTests::autoHostRespectsUserDisable()
+{
+  QVERIFY(!dualHostFromClients(false, "PC-B", {"PC-B"}).has_value());
+}
+
+void DualClientSettingsTests::autoHostSwitchesToNewClient()
+{
+  QCOMPARE(dualHostFromClients(true, "PC-B", {"PC-C"}).value(), QStringLiteral("PC-C"));
+}
+
 QTEST_MAIN(DualClientSettingsTests)
