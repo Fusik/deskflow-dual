@@ -24,6 +24,9 @@ constexpr char kGo = 'G';
 // waiting agent connections kept by the relay; the agent keeps one, extra ones are stale
 constexpr int kMaxIdleAgents = 4;
 constexpr int kHelloTimeoutMs = 5000;
+// most bytes a pipe holds per direction: the loopback side drains at once, the network side may be
+// a slow VPN, so without a limit a whole file would wait in memory
+constexpr qint64 kPipeBufferBytes = 1024 * 1024;
 // a waiting connection is replaced after this long: a dead one (VPN reconnect, sleep) is not noticed
 // by TCP for hours
 constexpr int kIdleRefreshMs = 60000;
@@ -78,14 +81,24 @@ void pipeSockets(QTcpSocket *first, QTcpSocket *second)
 {
   keepAlive(first);
   keepAlive(second);
+  // Qt stops reading from the system when its buffer is full, so TCP slows the sender down
+  first->setReadBufferSize(kPipeBufferBytes);
+  second->setReadBufferSize(kPipeBufferBytes);
+
+  // copy only what the other side can still queue; the rest waits for bytesWritten
   auto forward = [](QTcpSocket *from, QTcpSocket *to) {
+    const auto room = kPipeBufferBytes - to->bytesToWrite();
+    if (room > 0 && from->bytesAvailable() > 0)
+      to->write(from->read(room));
+  };
+  auto drain = [](QTcpSocket *from, QTcpSocket *to) {
     if (from->bytesAvailable() > 0)
       to->write(from->readAll());
   };
-  auto close = [forward, first, second] {
+  auto close = [drain, first, second] {
     // let pending bytes out before closing the other side
-    forward(first, second);
-    forward(second, first);
+    drain(first, second);
+    drain(second, first);
     first->disconnect();
     second->disconnect();
     first->disconnectFromHost();
@@ -96,6 +109,8 @@ void pipeSockets(QTcpSocket *first, QTcpSocket *second)
 
   QObject::connect(first, &QTcpSocket::readyRead, second, [forward, first, second] { forward(first, second); });
   QObject::connect(second, &QTcpSocket::readyRead, first, [forward, first, second] { forward(second, first); });
+  QObject::connect(second, &QTcpSocket::bytesWritten, first, [forward, first, second] { forward(first, second); });
+  QObject::connect(first, &QTcpSocket::bytesWritten, second, [forward, first, second] { forward(second, first); });
   QObject::connect(first, &QTcpSocket::disconnected, second, close);
   QObject::connect(second, &QTcpSocket::disconnected, first, close);
 

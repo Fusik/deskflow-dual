@@ -21,6 +21,7 @@ private Q_SLOTS:
   void strangerOnAgentPortIsDropped();
   void unknownComputerIsRefused();
   void allowListAcceptsMappedAddress();
+  void pipeDeliversToSlowReader();
 
 private:
   Log m_log;

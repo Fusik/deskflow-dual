@@ -148,4 +148,34 @@ void DualTunnelTests::allowListAcceptsMappedAddress()
   QVERIFY(!isDualTunnelPeerAllowed(QHostAddress("192.168.1.82")));
 }
 
+void DualTunnelTests::pipeDeliversToSlowReader()
+{
+  // writer -> [inA | pipe | pipeOut] -> reader; the reader does not read at first, like a slow VPN.
+  // The pipe pauses and resumes (backpressure); every byte must still arrive in order.
+  QTcpServer server;
+  QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+  QTcpSocket writer;
+  writer.connectToHost(QHostAddress::LocalHost, server.serverPort());
+  QVERIFY(server.waitForNewConnection(5000));
+  auto *inA = server.nextPendingConnection();
+  auto *pipeOut = new QTcpSocket();
+  pipeOut->connectToHost(QHostAddress::LocalHost, server.serverPort());
+  QVERIFY(server.waitForNewConnection(5000));
+  auto *reader = server.nextPendingConnection();
+  QVERIFY(writer.waitForConnected(5000) && pipeOut->waitForConnected(5000));
+  inA->setParent(nullptr);
+  pipeSockets(inA, pipeOut);
+
+  QByteArray data(32 * 1024 * 1024, '\0');
+  for (int i = 0; i < data.size(); ++i)
+    data[i] = static_cast<char>(i * 31);
+  writer.write(data);
+  QTRY_VERIFY_WITH_TIMEOUT(writer.bytesToWrite() == 0, 10000);
+  QTest::qWait(500);
+
+  QByteArray got;
+  QTRY_VERIFY_WITH_TIMEOUT((got += reader->readAll()).size() >= data.size(), 20000);
+  QVERIFY(got == data);
+}
+
 QTEST_MAIN(DualTunnelTests)
