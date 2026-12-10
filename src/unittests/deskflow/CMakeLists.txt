@@ -73,6 +73,14 @@ create_test(
 )
 
 create_test(
+  NAME DualTunnelTests
+  DEPENDS app
+  LIBS arch base io ${extra_libs}
+  SOURCE DualTunnelTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
+)
+
+create_test(
   NAME FileManifestTests
   DEPENDS app
   LIBS arch base io ${extra_libs}

@@ -102,6 +102,8 @@ add_library(${lib_name} STATIC ${PLATFORM_CODE}
   ipc/CoreIpcServer.h
   ipc/DualRoleLink.cpp
   ipc/DualRoleLink.h
+  ipc/DualTunnel.cpp
+  ipc/DualTunnel.h
 )
 
 target_link_libraries(${lib_name}
