@@ -418,7 +418,10 @@ void Client::sendClipboard(ClipboardID id)
   m_computer->getClipboard(id, &clipboard);
 
   Clipboard wire;
-  deskflow::filetransfer::toWire(clipboard, wire, deskflow::filetransfer::FileOfferRegistry::instance());
+  if (!deskflow::filetransfer::toWire(clipboard, wire, deskflow::filetransfer::FileOfferRegistry::instance())) {
+    // only files received from the server: the server already has them
+    return;
+  }
 
   // check time
   if (m_timeClipboard[id] == 0 || wire.getTime() != m_timeClipboard[id]) {

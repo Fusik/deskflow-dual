@@ -80,9 +80,10 @@ void FileClipboardBridgeTests::toWireSkipsIncoming()
   fill(local, {{Format::Files, path}, {Format::Text, "t"}});
   Clipboard wire;
   FileOfferRegistry registry;
-  toWire(local, wire, registry);
+  // received files are not sent back: the caller keeps what the other computer already has
+  QVERIFY(!toWire(local, wire, registry));
   QVERIFY(!has(wire, Format::Files));
-  QCOMPARE(get(wire, Format::Text), std::string("t"));
+  QVERIFY(!has(wire, Format::Text));
 }
 
 void FileClipboardBridgeTests::fromWireSplitsManifest()

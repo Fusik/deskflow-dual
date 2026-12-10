@@ -1547,9 +1547,12 @@ void Server::onClipboardChanged(const BaseClientProxy *sender, ClipboardID id, u
   if (sender == m_primaryClient) {
     Clipboard local;
     sender->getClipboard(id, &local);
-    deskflow::filetransfer::toWire(
-        local, clipboard.m_clipboard, deskflow::filetransfer::FileOfferRegistry::instance()
-    );
+    if (!deskflow::filetransfer::toWire(
+            local, clipboard.m_clipboard, deskflow::filetransfer::FileOfferRegistry::instance()
+        )) {
+      // only files received from a client: that client already has them, keep what was sent before
+      return;
+    }
   } else {
     sender->getClipboard(id, &clipboard.m_clipboard);
   }

@@ -66,7 +66,7 @@ bool isIncomingPath(const std::string &utf8Path)
   return lowerGeneric(pathFromUtf8(utf8Path)).starts_with(root);
 }
 
-void toWire(const IClipboard &local, IClipboard &wire, FileOfferRegistry &registry)
+bool toWire(const IClipboard &local, IClipboard &wire, FileOfferRegistry &registry)
 {
   std::optional<std::string> files;
   if (local.open(local.getTime())) {
@@ -78,7 +78,11 @@ void toWire(const IClipboard &local, IClipboard &wire, FileOfferRegistry &regist
   if (files) {
     const auto paths = splitPaths(*files);
     const bool allIncoming = !paths.empty() && std::all_of(paths.begin(), paths.end(), isIncomingPath);
-    if (paths.empty() || allIncoming) {
+    if (allIncoming) {
+      LOG_DEBUG("file transfer: clipboard holds received files, not sending them back");
+      return false;
+    }
+    if (paths.empty()) {
       files.reset();
     } else {
       const auto &manifest = registry.createOffer(paths);
@@ -87,6 +91,7 @@ void toWire(const IClipboard &local, IClipboard &wire, FileOfferRegistry &regist
     }
   }
   copyWithFiles(local, wire, files);
+  return true;
 }
 
 std::optional<FileManifest> fromWire(const IClipboard &wire, IClipboard &local)

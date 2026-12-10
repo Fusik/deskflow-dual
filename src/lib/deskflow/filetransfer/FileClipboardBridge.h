@@ -15,8 +15,10 @@
 
 namespace deskflow::filetransfer {
 
-//! Copies local to wire; local file paths become a manifest (or are dropped if they are received files)
-void toWire(const IClipboard &local, IClipboard &wire, FileOfferRegistry &registry);
+//! Copies local to wire; local file paths become a manifest.
+//! Returns false, leaving wire untouched, when the clipboard only holds files received from the other
+//! computer: sending it back would replace the source computer's clipboard with an empty one.
+bool toWire(const IClipboard &local, IClipboard &wire, FileOfferRegistry &registry);
 
 //! Copies wire to local without the Files format; returns the manifest when there is one
 std::optional<FileManifest> fromWire(const IClipboard &wire, IClipboard &local);
