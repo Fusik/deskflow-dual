@@ -126,7 +126,18 @@ try {
 
   Remove-Item -Recurse -Force $work
   Say "Zainstalowano $($release.tag_name) w $target"
-  Start-Process (Join-Path $target 'deskflow.exe')
+  # an antivirus may still be scanning the fresh exe ("Access is denied"): try again a few times
+  $exe = Join-Path $target 'deskflow.exe'
+  for ($attempt = 1; $attempt -le 5; $attempt++) {
+    try {
+      Start-Process $exe -ErrorAction Stop
+      exit 0
+    } catch {
+      Add-Content -LiteralPath $log -Value ("start attempt {0}: {1}" -f $attempt, $_.Exception.Message)
+      Start-Sleep -Seconds 2
+    }
+  }
+  Say "Uruchom Deskflow recznie: $exe (Windows nie pozwolil uruchomic go ze skryptu)"
   exit 0
 } catch {
   Say "[BLAD] $($_.Exception.Message)"
