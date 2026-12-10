@@ -11,17 +11,19 @@ endif()
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 # WF BIM look (icon, colours) straight from the shared WF_assets folder, no copy in this repo;
-# elsewhere pass -DWF_ASSETS=D:/.../WF_assets/ (trailing slash); without it the original look stays
-set(WF_ASSETS "C:/Users/WF/source/WF_assets/" CACHE PATH "Folder with WF.Deskflow.ico and WF.Colors.qss")
+# elsewhere pass -DWF_ASSETS=D:/.../WF_assets; without it the original look stays
+set(WF_ASSETS "C:/Users/WF/source/WF_assets" CACHE PATH "Folder with WF.Deskflow.ico and WF.Colors.qss")
 set(WF_HAVE_ASSETS OFF)
-if(EXISTS "${WF_ASSETS}WF.Deskflow.ico" AND EXISTS "${WF_ASSETS}WF.Colors.qss")
+if(EXISTS "${WF_ASSETS}/WF.Deskflow.ico" AND EXISTS "${WF_ASSETS}/WF.Colors.qss")
   set(WF_HAVE_ASSETS ON)
+else()
+  message(WARNING "WF_assets not found in ${WF_ASSETS}: building without the WF look")
 endif()
 
 if(WIN32)
   set(EXE_DESCRIPTION "${CMAKE_PROJECT_PROPER_NAME} GUI configuration tool")
   if(WF_HAVE_ASSETS)
-    set(EXE_ICON "IDI_ICON1 ICON DISCARDABLE \"${WF_ASSETS}WF.Deskflow.ico\" ")
+    set(EXE_ICON "IDI_ICON1 ICON DISCARDABLE \"${WF_ASSETS}/WF.Deskflow.ico\" ")
   else()
     set(EXE_ICON "IDI_ICON1 ICON DISCARDABLE \"${CMAKE_SOURCE_DIR}/src/apps/res/deskflow.ico\" ")
   endif()
@@ -55,7 +57,7 @@ add_executable(${target} WIN32 MACOSX_BUNDLE
 
 if(WF_HAVE_ASSETS)
   qt_add_resources(${target} "wf_assets" PREFIX "/wf" BASE "${WF_ASSETS}"
-    FILES "${WF_ASSETS}WF.Colors.qss" "${WF_ASSETS}WF.Deskflow-256.png" "${WF_ASSETS}WF.Deskflow-32.png" "${WF_ASSETS}polacz.svg"
+    FILES "${WF_ASSETS}/WF.Colors.qss" "${WF_ASSETS}/WF.Deskflow-256.png" "${WF_ASSETS}/WF.Deskflow-32.png" "${WF_ASSETS}/polacz.svg"
   )
 endif()
 
