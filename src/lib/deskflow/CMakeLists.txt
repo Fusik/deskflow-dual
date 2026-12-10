@@ -53,6 +53,8 @@ add_library(${lib_name} STATIC ${PLATFORM_CODE}
   filetransfer/FileManifest.h
   filetransfer/FileOfferRegistry.cpp
   filetransfer/FileOfferRegistry.h
+  filetransfer/FileReceiver.cpp
+  filetransfer/FileReceiver.h
   filetransfer/FileTransferTypes.h
   IComputer.h
   IKeyState.cpp
