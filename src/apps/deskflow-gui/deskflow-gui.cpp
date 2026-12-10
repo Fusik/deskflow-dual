@@ -18,6 +18,9 @@
 #include "gui/StyleUtils.h"
 
 #include <QApplication>
+#include <QFile>
+#include <QIcon>
+#include <QPalette>
 #include <QCommandLineParser>
 #include <QLocalSocket>
 #include <QLoggingCategory>
@@ -121,6 +124,30 @@ int main(int argc, char *argv[])
 
   if (!deskflow::platform::isMac() && qEnvironmentVariable("XDG_CURRENT_DESKTOP") != QLatin1String("KDE")) {
     QApplication::setStyle("fusion");
+  }
+
+  // WF BIM look: dark palette (so icons pick their dark variant) plus the shared WF stylesheet
+  if (QFile qss(QStringLiteral(":/wf/WF.Colors.qss")); qss.open(QIODevice::ReadOnly)) {
+    QPalette palette;
+    palette.setColor(QPalette::Window, QColor(0x0C, 0x17, 0x30));
+    palette.setColor(QPalette::WindowText, QColor(0xF2, 0xF6, 0xFF));
+    palette.setColor(QPalette::Base, QColor(0x11, 0x1C, 0x36));
+    palette.setColor(QPalette::AlternateBase, QColor(0x12, 0x24, 0x4A));
+    palette.setColor(QPalette::Text, QColor(0xF2, 0xF6, 0xFF));
+    palette.setColor(QPalette::Button, QColor(0x1A, 0x2D, 0x57));
+    palette.setColor(QPalette::ButtonText, QColor(0xF2, 0xF6, 0xFF));
+    palette.setColor(QPalette::Highlight, QColor(0x14, 0x46, 0xA8));
+    palette.setColor(QPalette::HighlightedText, QColor(0xF2, 0xF6, 0xFF));
+    palette.setColor(QPalette::PlaceholderText, QColor(0x8F, 0xA3, 0xC7));
+    palette.setColor(QPalette::Link, QColor(0x5A, 0xA8, 0xFF));
+    palette.setColor(QPalette::ToolTipBase, QColor(0x12, 0x24, 0x4A));
+    palette.setColor(QPalette::ToolTipText, QColor(0xF2, 0xF6, 0xFF));
+    palette.setColor(QPalette::Disabled, QPalette::Text, QColor(0x8F, 0xA3, 0xC7));
+    palette.setColor(QPalette::Disabled, QPalette::WindowText, QColor(0x8F, 0xA3, 0xC7));
+    palette.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(0x8F, 0xA3, 0xC7));
+    QApplication::setPalette(palette);
+    app.setStyleSheet(QString::fromUtf8(qss.readAll()));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/wf/WF.Deskflow-256.png")));
   }
 
   // Sets the fallback icon path and fallback theme

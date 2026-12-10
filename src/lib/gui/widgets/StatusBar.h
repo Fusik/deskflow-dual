@@ -31,6 +31,10 @@ public:
   void setSecurityLevel(const QString &securityLevel);
   void setBtnFingerprintVisible(bool visible);
   void updateFound(const QString &version);
+  //! Two-way link to the other computer; empty hides it
+  void setTwoWayStatus(const QString &text, bool connected);
+  //! Last file copy state; empty hides it
+  void setFileTransferStatus(const QString &text);
 
 Q_SIGNALS:
   void requestShowMyFingerprints();
@@ -45,6 +49,8 @@ private:
   QPushButton *m_btnFingerprint = nullptr;
   QLabel *m_lblSecurityIcon = nullptr;
   QLabel *m_lblStatus = nullptr;
+  QLabel *m_lblTwoWay = nullptr;
+  QLabel *m_lblTransfer = nullptr;
   QPushButton *m_btnUpdate = nullptr;
   bool m_encrypted = false;
   QString m_securityLevel;

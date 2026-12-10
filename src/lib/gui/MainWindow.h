@@ -158,6 +158,7 @@ private:
   //! Two-way mode: the server also runs a client core connected to the other computer
   bool isDualEnabled() const;
   void applyDualArgs();
+  void applyWfLook();
   void followConnectedClient(const QStringList &clients);
   void startDualClient();
   void stopDualClient();

@@ -18,6 +18,8 @@ StatusBar::StatusBar(QWidget *parent)
       m_btnFingerprint{new QPushButton(this)},
       m_lblSecurityIcon{new QLabel(this)},
       m_lblStatus{new QLabel(this)},
+      m_lblTwoWay{new QLabel(this)},
+      m_lblTransfer{new QLabel(this)},
       m_btnUpdate{new QPushButton(this)},
       m_retryTimer{new QTimer(this)}
 {
@@ -40,6 +42,12 @@ StatusBar::StatusBar(QWidget *parent)
   m_lblStatus->setText(tr("%1 is not running").arg(kAppName));
   insertPermanentWidget(2, m_lblStatus, 1);
 
+  // permanent, so they are not overwritten like temporary messages
+  m_lblTransfer->setVisible(false);
+  addPermanentWidget(m_lblTransfer);
+  m_lblTwoWay->setVisible(false);
+  addPermanentWidget(m_lblTwoWay);
+
   m_btnUpdate->setVisible(false);
   m_btnUpdate->setFlat(true);
   m_btnUpdate->setLayoutDirection(Qt::RightToLeft);
@@ -55,6 +63,21 @@ StatusBar::StatusBar(QWidget *parent)
 
   updateText();
   adjustSize();
+}
+
+void StatusBar::setTwoWayStatus(const QString &text, bool connected)
+{
+  m_lblTwoWay->setText(text);
+  m_lblTwoWay->setStyleSheet(
+      connected ? QStringLiteral("color: #22D3EE; padding: 0 6px;") : QStringLiteral("color: #8FA3C7; padding: 0 6px;")
+  );
+  m_lblTwoWay->setVisible(!text.isEmpty());
+}
+
+void StatusBar::setFileTransferStatus(const QString &text)
+{
+  m_lblTransfer->setText(text);
+  m_lblTransfer->setVisible(!text.isEmpty());
 }
 
 // clang-format off

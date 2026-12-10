@@ -210,7 +210,7 @@ This computer runs as a server and also connects to the other computer.
 Choose this on both computers.</string>
             </property>
             <property name="text">
-             <string>Two-way: both computers
+             <string>⇄ Two-way: both computers
 control each other</string>
             </property>
            </widget>

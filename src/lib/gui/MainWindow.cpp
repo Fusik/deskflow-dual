@@ -33,6 +33,7 @@
 #include "net/FingerprintDatabase.h"
 #include "widgets/StatusBar.h"
 
+#include <QFile>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -67,6 +68,26 @@ namespace {
 const auto kEditionName = QStringLiteral("deskflow_WF-edit");
 } // namespace
 
+namespace {
+//! WF BIM icon when it is built in, otherwise the theme icon
+QIcon appWindowIcon()
+{
+  static const auto wf = QStringLiteral(":/wf/WF.Deskflow-256.png");
+  return QFile::exists(wf) ? QIcon(wf) : QIcon::fromTheme(kRevFqdnName);
+}
+} // namespace
+
+void MainWindow::applyWfLook()
+{
+  if (!QFile::exists(QStringLiteral(":/wf/WF.Colors.qss")))
+    return;
+  // roles styled by WF.Colors.qss
+  for (auto *tile : {ui->rbModeServer, ui->rbModeClient, ui->rbModeDual})
+    tile->setProperty("wfRole", "tile");
+  ui->btnToggleCore->setProperty("wfRole", "primary");
+  ui->btnSearchHosts->setIcon(QIcon(QStringLiteral(":/wf/polacz.svg")));
+}
+
 MainWindow::MainWindow()
     : ui{std::make_unique<Ui::MainWindow>()},
       m_coreProcess(m_serverConfig),
@@ -95,7 +116,8 @@ MainWindow::MainWindow()
 {
   ui->setupUi(this);
 
-  setWindowIcon(QIcon::fromTheme(kRevFqdnName));
+  setWindowIcon(appWindowIcon());
+  applyWfLook();
 
   addDockWidget(Qt::BottomDockWidgetArea, m_logDock);
 
@@ -323,9 +345,9 @@ void MainWindow::connectSlots()
     }
   });
   connect(&m_dualClientProcess, &CoreProcess::connectionStateChanged, this, [this](ConnectionState state) {
-    const auto text = state == ConnectionState::Connected ? tr("Two-way mode: connected to %1")
-                                                          : tr("Two-way mode: not connected to %1");
-    m_statusBar->showMessage(text.arg(Settings::value(Settings::Dual::RemoteHost).toString()));
+    const bool connected = state == ConnectionState::Connected;
+    const auto text = connected ? tr("\u21C4 Two-way: controlling %1") : tr("\u21C4 Two-way: waiting for %1");
+    m_statusBar->setTwoWayStatus(text.arg(Settings::value(Settings::Dual::RemoteHost).toString()), connected);
   });
   applyDualArgs();
   connect(&m_coreProcess, &CoreProcess::missingKeyboardLayouts, this, &MainWindow::handleMissingKeyboardLayouts);
@@ -1155,7 +1177,7 @@ void MainWindow::changeEvent(QEvent *e)
   QMainWindow::changeEvent(e);
   if (e->type() == QEvent::PaletteChange) {
     updateIconTheme();
-    setWindowIcon(QIcon::fromTheme(kRevFqdnName));
+    setWindowIcon(appWindowIcon());
     setTrayIcon();
   } else if (e->type() == QEvent::LanguageChange) {
     ui->retranslateUi(this);
@@ -1662,4 +1684,5 @@ void MainWindow::handleFileTransfer(const QString &args)
     return;
   }
   m_trayIcon->showMessage(kEditionName, message, icon, 4000);
+  m_statusBar->setFileTransferStatus(message);
 }
