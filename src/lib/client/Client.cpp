@@ -24,6 +24,7 @@
 #include "deskflow/ProtocolTypes.h"
 #include "deskflow/ProtocolUtil.h"
 #include "deskflow/StreamChunker.h"
+#include "deskflow/filetransfer/FileClipboardBridge.h"
 #include "deskflow/ipc/CoreIpc.h"
 #include "net/IDataSocket.h"
 #include "net/ISocketFactory.h"
@@ -255,9 +256,19 @@ bool Client::leave()
 
 void Client::setClipboard(ClipboardID id, const IClipboard *clipboard)
 {
-  m_computer->setClipboard(id, clipboard);
+  Clipboard local;
+  const auto manifest = deskflow::filetransfer::fromWire(*clipboard, local);
+  m_computer->setClipboard(id, &local);
   m_ownClipboard[id] = false;
   m_sentClipboard[id] = false;
+
+  if (manifest && m_server != nullptr) {
+    m_server->receiveFiles(*manifest, [this, id](const std::vector<std::string> &paths) {
+      Clipboard files;
+      deskflow::filetransfer::setLocalFiles(files, paths);
+      m_computer->setClipboard(id, &files);
+    });
+  }
 }
 
 void Client::grabClipboard(ClipboardID id)
@@ -393,22 +404,25 @@ void Client::sendClipboard(ClipboardID id)
   }
   m_computer->getClipboard(id, &clipboard);
 
+  Clipboard wire;
+  deskflow::filetransfer::toWire(clipboard, wire, deskflow::filetransfer::FileOfferRegistry::instance());
+
   // check time
-  if (m_timeClipboard[id] == 0 || clipboard.getTime() != m_timeClipboard[id]) {
+  if (m_timeClipboard[id] == 0 || wire.getTime() != m_timeClipboard[id]) {
     // marshall the data
-    std::string data = clipboard.marshall();
+    std::string data = wire.marshall();
     if (data.size() >= m_maximumClipboardSize * 1024) {
       LOG_WARN("not sending clipboard data, exceeds limit: %zu KB", m_maximumClipboardSize);
       return;
     }
 
     // save new time
-    m_timeClipboard[id] = clipboard.getTime();
+    m_timeClipboard[id] = wire.getTime();
     // save and send data if different or not yet sent
     if (!m_sentClipboard[id] || data != m_dataClipboard[id]) {
       m_sentClipboard[id] = true;
       m_dataClipboard[id] = data;
-      m_server->onClipboardChanged(id, &clipboard);
+      m_server->onClipboardChanged(id, &wire);
     }
   }
 }

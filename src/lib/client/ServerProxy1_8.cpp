@@ -62,6 +62,15 @@ ServerProxy::ConnectionResult ServerProxy1_8::parseMessage(const uint8_t *code)
     m_serverLayout.clear();
     m_isUserNotifiedAboutLayoutSyncError = false;
     result = ServerProxy1_7::parseMessage(code);
+  } else if (memcmp(code, kMsgDFileRequest, 4) == 0) {
+    std::string id;
+    ProtocolUtil::readf(getStream(), kMsgDFileRequest + 4, &id);
+    m_fileTransfer->onRequest(id);
+  } else if (memcmp(code, kMsgDFileChunk, 4) == 0) {
+    uint8_t type = 0;
+    std::string payload;
+    ProtocolUtil::readf(getStream(), kMsgDFileChunk + 4, &type, &payload);
+    m_fileTransfer->onChunk(static_cast<deskflow::filetransfer::ChunkType>(type), payload);
   } else {
     result = ServerProxy1_7::parseMessage(code);
   }

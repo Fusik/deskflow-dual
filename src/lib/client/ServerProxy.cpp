@@ -48,10 +48,20 @@ ServerProxy::ServerProxy(Client *client, deskflow::IStream *stream, IEventQueue 
 
   // send heartbeat
   setKeepAliveRate(kKeepAliveRate);
+
+  namespace ft = deskflow::filetransfer;
+  m_fileTransfer = std::make_unique<ft::FileTransferEndpoint>(
+      m_events, m_stream, ft::FileOfferRegistry::instance(),
+      [this](const std::string &id) { ProtocolUtil::writef(m_stream, kMsgDFileRequest, &id); },
+      [this](ft::ChunkType type, const std::string &payload) {
+        ProtocolUtil::writef(m_stream, kMsgDFileChunk, static_cast<uint8_t>(type), &payload);
+      }
+  );
 }
 
 ServerProxy::~ServerProxy()
 {
+  m_fileTransfer.reset();
   setKeepAliveRate(-1.0);
   m_events->removeHandler(EventTypes::StreamInputReady, m_stream->getEventTarget());
   m_events->removeHandler(EventTypes::ClipboardSending, this);
@@ -808,4 +818,12 @@ void ServerProxy::infoAcknowledgment()
 {
   LOG_VERBOSE("recv info acknowledgment");
   m_ignoreMouse = false;
+}
+
+void ServerProxy::receiveFiles(
+    const deskflow::filetransfer::FileManifest &manifest,
+    deskflow::filetransfer::FileTransferEndpoint::CompletedFn onCompleted
+)
+{
+  m_fileTransfer->startReceive(manifest, std::move(onCompleted));
 }

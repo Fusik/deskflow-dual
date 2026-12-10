@@ -12,6 +12,9 @@
 #include "deskflow/ClipboardChunk.h"
 #include "deskflow/ClipboardTypes.h"
 #include "deskflow/KeyTypes.h"
+#include "deskflow/filetransfer/FileTransferEndpoint.h"
+
+#include <memory>
 
 class Client;
 class ClientInfo;
@@ -51,9 +54,17 @@ public:
   bool onGrabClipboard(ClipboardID);
   void onClipboardChanged(ClipboardID, const IClipboard *);
 
+  //! Download the files of a clipboard manifest from the server
+  void receiveFiles(
+      const deskflow::filetransfer::FileManifest &manifest,
+      deskflow::filetransfer::FileTransferEndpoint::CompletedFn onCompleted
+  );
+
   //@}
 
 protected:
+  std::unique_ptr<deskflow::filetransfer::FileTransferEndpoint> m_fileTransfer;
+
   enum class ConnectionResult
   {
     Okay,

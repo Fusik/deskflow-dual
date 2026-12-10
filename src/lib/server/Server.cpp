@@ -20,8 +20,10 @@
 #include "deskflow/StreamChunker.h"
 #include "deskflow/ipc/CoreIpc.h"
 #include "net/TCPSocket.h"
+#include "deskflow/filetransfer/FileClipboardBridge.h"
 #include "server/ClientListener.h"
 #include "server/ClientProxy.h"
+#include "server/ClientProxy1_8.h"
 #include "server/ClientProxyUnknown.h"
 #include "server/PrimaryClient.h"
 
@@ -499,7 +501,7 @@ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool for
         if (m_clipboards[id].m_clipboard.marshall().size() > (m_maximumClipboardSize * 1024)) {
           continue;
         }
-        m_active->setClipboard(id, &m_clipboards[id].m_clipboard);
+        sendClipboardTo(m_active, id);
       }
     }
 
@@ -1447,6 +1449,39 @@ void Server::handleLockCursorToComputerEvent(const Event &event)
   }
 }
 
+void Server::sendClipboardTo(BaseClientProxy *dst, ClipboardID id)
+{
+  ClipboardInfo &info = m_clipboards[id];
+  if (dst != m_primaryClient) {
+    dst->setClipboard(id, &info.m_clipboard);
+    return;
+  }
+
+  // the primary computer owns this clipboard: its local copy is already the source
+  if (info.m_clipboardOwner == m_primaryClient->getName()) {
+    return;
+  }
+
+  Clipboard local;
+  const auto manifest = deskflow::filetransfer::fromWire(info.m_clipboard, local);
+  dst->setClipboard(id, &local);
+  if (!manifest) {
+    return;
+  }
+
+  const auto it = m_clients.find(info.m_clipboardOwner);
+  auto *owner = it == m_clients.end() ? nullptr : dynamic_cast<ClientProxy1_8 *>(it->second);
+  if (owner == nullptr) {
+    LOG_WARN("file transfer: clipboard owner \"%s\" cannot send files", info.m_clipboardOwner.c_str());
+    return;
+  }
+  owner->receiveFiles(*manifest, [this, id](const std::vector<std::string> &paths) {
+    Clipboard files;
+    deskflow::filetransfer::setLocalFiles(files, paths);
+    m_primaryClient->setClipboard(id, &files);
+  });
+}
+
 void Server::onClipboardChanged(const BaseClientProxy *sender, ClipboardID id, uint32_t seqNum)
 {
   ClipboardInfo &clipboard = m_clipboards[id];
@@ -1460,8 +1495,16 @@ void Server::onClipboardChanged(const BaseClientProxy *sender, ClipboardID id, u
   // should be the expected client
   assert(sender == m_clients.find(clipboard.m_clipboardOwner)->second);
 
-  // get data
-  sender->getClipboard(id, &clipboard.m_clipboard);
+  // get data; local files of the primary computer become a manifest
+  if (sender == m_primaryClient) {
+    Clipboard local;
+    sender->getClipboard(id, &local);
+    deskflow::filetransfer::toWire(
+        local, clipboard.m_clipboard, deskflow::filetransfer::FileOfferRegistry::instance()
+    );
+  } else {
+    sender->getClipboard(id, &clipboard.m_clipboard);
+  }
 
   std::string data = clipboard.m_clipboard.marshall();
   if (data.size() > m_maximumClipboardSize * 1024) {
@@ -1486,7 +1529,7 @@ void Server::onClipboardChanged(const BaseClientProxy *sender, ClipboardID id, u
   }
 
   // send the new clipboard to the active computer
-  m_active->setClipboard(id, &clipboard.m_clipboard);
+  sendClipboardTo(m_active, id);
 }
 
 void Server::onScreensaver(bool activated)

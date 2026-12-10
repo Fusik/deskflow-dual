@@ -6,6 +6,7 @@
 
 #include "base/Log.h"
 #include "deskflow/KeyboardLayoutManager.h"
+#include "deskflow/ProtocolTypes.h"
 #include "deskflow/ProtocolUtil.h"
 
 #include "ClientProxy1_8.h"
@@ -16,6 +17,46 @@ ClientProxy1_8::ClientProxy1_8(
     : ClientProxy1_7(name, adoptedStream, server, events)
 {
   synchronizeLanguages();
+
+  namespace ft = deskflow::filetransfer;
+  m_fileTransfer = std::make_unique<ft::FileTransferEndpoint>(
+      events, getStream(), ft::FileOfferRegistry::instance(),
+      [this](const std::string &id) { ProtocolUtil::writef(getStream(), kMsgDFileRequest, &id); },
+      [this](ft::ChunkType type, const std::string &payload) {
+        ProtocolUtil::writef(getStream(), kMsgDFileChunk, static_cast<uint8_t>(type), &payload);
+      }
+  );
+}
+
+ClientProxy1_8::~ClientProxy1_8()
+{
+  m_fileTransfer.reset();
+}
+
+void ClientProxy1_8::receiveFiles(
+    const deskflow::filetransfer::FileManifest &manifest,
+    deskflow::filetransfer::FileTransferEndpoint::CompletedFn onCompleted
+)
+{
+  m_fileTransfer->startReceive(manifest, std::move(onCompleted));
+}
+
+bool ClientProxy1_8::parseMessage(const uint8_t *code)
+{
+  if (memcmp(code, kMsgDFileRequest, 4) == 0) {
+    std::string id;
+    ProtocolUtil::readf(getStream(), kMsgDFileRequest + 4, &id);
+    m_fileTransfer->onRequest(id);
+    return true;
+  }
+  if (memcmp(code, kMsgDFileChunk, 4) == 0) {
+    uint8_t type = 0;
+    std::string payload;
+    ProtocolUtil::readf(getStream(), kMsgDFileChunk + 4, &type, &payload);
+    m_fileTransfer->onChunk(static_cast<deskflow::filetransfer::ChunkType>(type), payload);
+    return true;
+  }
+  return ClientProxy1_7::parseMessage(code);
 }
 
 void ClientProxy1_8::synchronizeLanguages() const

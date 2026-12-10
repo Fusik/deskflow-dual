@@ -6,17 +6,31 @@
 
 #pragma once
 
+#include "deskflow/filetransfer/FileTransferEndpoint.h"
 #include "server/ClientProxy1_7.h"
+
+#include <memory>
 
 class ClientProxy1_8 : public ClientProxy1_7
 {
 public:
   ClientProxy1_8(const std::string &name, deskflow::IStream *adoptedStream, Server *server, IEventQueue *events);
-  ~ClientProxy1_8() override = default;
+  ~ClientProxy1_8() override;
+
+  //! Download the files of a clipboard manifest from this client
+  void receiveFiles(
+      const deskflow::filetransfer::FileManifest &manifest,
+      deskflow::filetransfer::FileTransferEndpoint::CompletedFn onCompleted
+  );
 
   void keyDown(KeyID, KeyModifierMask, KeyButton, const std::string &) override;
   void keyRepeat(KeyID, KeyModifierMask, int32_t count, KeyButton, const std::string &) override;
 
+protected:
+  bool parseMessage(const uint8_t *code) override;
+
 private:
   void synchronizeLanguages() const;
+
+  std::unique_ptr<deskflow::filetransfer::FileTransferEndpoint> m_fileTransfer;
 };

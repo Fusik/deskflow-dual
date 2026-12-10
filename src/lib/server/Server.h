@@ -227,6 +227,9 @@ private:
   // change the active m_computer
   void switchComputer(BaseClientProxy *, int32_t x, int32_t y, bool forScreenSaver);
 
+  //! Sends clipboard id to dst; for the primary computer, downloads any files it refers to
+  void sendClipboardTo(BaseClientProxy *dst, ClipboardID id);
+
   // jump to computer
   void jumpToComputer(BaseClientProxy *);
 
