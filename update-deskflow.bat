@@ -74,11 +74,12 @@ try {
   $headers = @{ Authorization = "Bearer $token"; 'X-GitHub-Api-Version' = '2022-11-28' }
 
   # Windows PowerShell 5.1 returns a JSON array as one object, so index it without @()
-  $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=5" -Headers $headers -UserAgent $userAgent
+  $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=100" -Headers $headers -UserAgent $userAgent
   # login worked: let Git keep it for the next run
   Invoke-GitCredential 'approve' $credential | Out-Null
   if (-not $releases) { throw "Brak release w $repo." }
-  $release = $releases[0]
+  # GitHub orders by tag text (dual.9 before dual.14), so take the newest by publish date
+  $release = $releases | Sort-Object { [datetime]$_.published_at } -Descending | Select-Object -First 1
   $asset = $release.assets | Where-Object { $_.name -eq $assetName } | Select-Object -First 1
   if (-not $asset) { throw "Release $($release.tag_name) nie ma pliku $assetName." }
   Say "Wersja: $($release.tag_name)"
