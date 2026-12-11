@@ -185,5 +185,8 @@ int main(int argc, char **argv)
   delete coreApp;
 
   LOG_DEBUG("core exited, code: %d", exitCode);
+  // `log` is destroyed before `app`, whose children (tunnel sockets) may still print Qt warnings
+  // while they are deleted: those must not reach the destroyed log (crash in Log::output on exit)
+  qInstallMessageHandler(nullptr);
   return exitCode;
 }
