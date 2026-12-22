@@ -27,10 +27,43 @@
 #include <QMutexLocker>
 #include <QRegularExpression>
 
+#ifdef Q_OS_WIN
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#endif
+
 namespace deskflow::gui {
 
 const int kRetryDelay = 1000;
+const int kMaxTakeoverAttempts = 3;
 const auto kLineSplitRegex = QRegularExpression("\r|\n|\r\n");
+
+#ifdef Q_OS_WIN
+// The os closes the job handle when the gui process ends in any way (crash, task manager), which
+// also ends every core in the job; otherwise they would keep running with no gui to control them.
+static void tieToGuiLifetime(const QProcess &process)
+{
+  static const HANDLE job = [] {
+    const HANDLE handle = CreateJobObjectW(nullptr, nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = {};
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (handle)
+      SetInformationJobObject(handle, JobObjectExtendedLimitInformation, &info, sizeof(info));
+    return handle;
+  }();
+
+  const HANDLE core =
+      OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, static_cast<DWORD>(process.processId()));
+  if (!job || !core || !AssignProcessToJobObject(job, core)) {
+    qWarning("unable to tie core process to the gui, error: %lu", GetLastError());
+  }
+  if (core)
+    CloseHandle(core);
+}
+#endif
 
 QString CoreProcess::processModeToString(const Settings::ProcessMode mode)
 {
@@ -145,12 +178,20 @@ void CoreProcess::daemonIpcClientConnected()
 
 void CoreProcess::checkExistingProcess()
 {
+  if (m_takeoverAttempts >= kMaxTakeoverAttempts) {
+    qCritical("existing core is still running after %d stop requests, giving up", m_takeoverAttempts);
+    m_takeoverAttempts = 0;
+    return;
+  }
+  ++m_takeoverAttempts;
+
   qInfo("checking existing core");
 
   auto *client = new ipc::CoreIpcClient(this, m_ipcName);
   connect(client, &ipc::CoreIpcClient::connected, this, [client] {
-    qInfo("existing core has matching version, leaving it running");
-    client->deleteLater();
+    // we don't own that process (an earlier gui left it behind), so it can't be controlled from here
+    qInfo("existing core was left running, asking it to stop");
+    client->sendStop();
   });
   connect(client, &ipc::CoreIpcClient::versionMismatch, this, [client] {
     qInfo("existing core has mismatched version, asking it to stop");
@@ -159,6 +200,9 @@ void CoreProcess::checkExistingProcess()
   connect(client, &ipc::CoreIpcClient::serverShutdown, this, [this, client] {
     qInfo("existing core stopped successfully");
     client->deleteLater();
+    if (m_processState != ProcessState::Stopped) {
+      return;
+    }
     setProcessState(ProcessState::RetryPending);
     m_retryTimer.setSingleShot(true);
     m_retryTimer.start(kRetryDelay);
@@ -177,6 +221,14 @@ void CoreProcess::onProcessFinished(int exitCode, QProcess::ExitStatus)
 
   if (m_retryTimer.isActive()) {
     m_retryTimer.stop();
+  }
+
+  if (m_startPending) {
+    m_startPending = false;
+    qInfo("previous core exited, starting");
+    setProcessState(Stopped);
+    start(m_pendingProcessMode);
+    return;
   }
 
   if (exitCode != s_exitSuccess) {
@@ -235,6 +287,9 @@ void CoreProcess::startForegroundProcess(const QStringList &args)
   m_process->start(m_appPath, args);
 
   if (m_process->waitForStarted()) {
+#ifdef Q_OS_WIN
+    tieToGuiLifetime(*m_process);
+#endif
     setProcessState(Started);
   } else {
     setProcessState(Stopped);
@@ -301,19 +356,44 @@ void CoreProcess::stopForegroundProcess()
         m_coreIpcClient = nullptr;
       }
 
-      if (m_process && m_process->state() == QProcess::ProcessState::Running) {
-        m_process->terminate();
-      }
+      terminateForegroundProcess();
     });
     return;
   }
 
   if (m_process->state() == QProcess::ProcessState::Running) {
     qDebug("process is running, terminating");
-    m_process->terminate();
+    terminateForegroundProcess();
   } else {
     qDebug("process is not running, skipping terminate");
+    // no finished signal will come; queued because stop() still holds the mutex
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+          if (m_processState == ProcessState::Stopping) {
+            setProcessState(ProcessState::Stopped);
+          }
+        },
+        Qt::QueuedConnection
+    );
   }
+}
+
+void CoreProcess::terminateForegroundProcess()
+{
+  if (!m_process || m_process->state() == QProcess::ProcessState::NotRunning) {
+    return;
+  }
+
+  // On Windows this only posts WM_CLOSE, which the core has no window to receive,
+  // so without the kill below the process would outlive the stop request.
+  m_process->terminate();
+  QTimer::singleShot(kRetryDelay, m_process, [process = m_process] {
+    if (process->state() != QProcess::ProcessState::NotRunning) {
+      qWarning("core process ignored terminate, killing it");
+      process->kill();
+    }
+  });
 }
 
 void CoreProcess::stopProcessFromDaemon()
@@ -386,6 +466,18 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
     return;
   }
 
+  // Never start next to a process that is still exiting: it would be orphaned and block the new one.
+  if (m_process && m_process->state() != QProcess::ProcessState::NotRunning) {
+    qInfo("waiting for previous core to exit before starting");
+    if (m_processState != ProcessState::Stopping) {
+      setProcessState(ProcessState::Stopping);
+      stopForegroundProcess();
+    }
+    m_startPending = true;
+    m_pendingProcessMode = processModeOption;
+    return;
+  }
+
   QMutexLocker locker(&m_processMutex);
 
   const auto currentMode = Settings::value(Settings::Core::ProcessMode).value<ProcessMode>();
@@ -403,6 +495,9 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
   setConnectionState(ConnectionState::Connecting);
 
   if (processMode == ProcessMode::Desktop) {
+    if (m_process) {
+      m_process->deleteLater();
+    }
     m_process = new QProcess(this);
     connect(m_process, &QProcess::finished, this, &CoreProcess::onProcessFinished, Qt::UniqueConnection);
     connect(
@@ -471,8 +566,9 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
               m_coreIpcClient, &ipc::CoreIpcClient::commandReceived, this, &CoreProcess::onCoreIpcMessageReceived,
               Qt::QueuedConnection
           );
-          connect(m_coreIpcClient, &ipc::CoreIpcClient::connected, this, [] {
+          connect(m_coreIpcClient, &ipc::CoreIpcClient::connected, this, [this] {
             qDebug("connected to core ipc server");
+            m_takeoverAttempts = 0;
           });
           connect(m_coreIpcClient, &ipc::CoreIpcClient::connectionFailed, this, [] {
             qWarning("failed to establish core ipc connection");
@@ -502,6 +598,8 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
 void CoreProcess::stop(std::optional<ProcessMode> processModeOption)
 {
   QMutexLocker locker(&m_processMutex);
+
+  m_startPending = false;
 
   const auto currentMode = Settings::value(Settings::Core::ProcessMode).value<ProcessMode>();
   const auto processMode = processModeOption.value_or(currentMode);
@@ -539,21 +637,6 @@ void CoreProcess::restart()
 
   const auto processMode = Settings::value(Settings::Core::ProcessMode).value<ProcessMode>();
 
-  const bool waitForProcess = m_process && m_process->state() != QProcess::ProcessState::NotRunning;
-
-  if (waitForProcess) {
-    qInfo("waiting for current desktop core to exit before restarting");
-
-    connect(
-        m_process, &QProcess::finished, this,
-        [this](int, QProcess::ExitStatus) {
-          qInfo("desktop core exited, restarting");
-          start();
-        },
-        Qt::SingleShotConnection
-    );
-  }
-
   if (m_lastProcessMode != std::nullopt && m_lastProcessMode != processMode) {
     const auto debugMessage =
         QStringLiteral("process mode changed to %1, stopping %2 process")
@@ -567,9 +650,8 @@ void CoreProcess::restart()
     stop();
   }
 
-  if (!waitForProcess) {
-    start();
-  }
+  // waits for the current desktop core to exit, if there is one
+  start();
 }
 
 void CoreProcess::cleanup()

@@ -119,6 +119,7 @@ private:
   void startForegroundProcess(const QStringList &args);
   void startProcessFromDaemon();
   void stopForegroundProcess();
+  void terminateForegroundProcess();
   void stopProcessFromDaemon();
   QPair<bool, QString> persistServerConfig() const;
   void setConnectionState(ConnectionState state);
@@ -149,6 +150,11 @@ private:
   QString m_appPath;
   QString m_ipcName = kCoreIpcName;
   QStringList m_extraArgs;
+  //! start again once the current process has exited
+  bool m_startPending = false;
+  std::optional<ProcessMode> m_pendingProcessMode = std::nullopt;
+  //! how many times in a row a core left running by an earlier GUI was asked to stop
+  int m_takeoverAttempts = 0;
 };
 
 } // namespace deskflow::gui
